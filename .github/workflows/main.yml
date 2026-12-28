@@ -138,3 +138,17 @@ jobs:
         with:
           name: pictures
           path: gamedeck-stage1/pictures
+
+      - name: Show the pictures
+        if: always()
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          $codec = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object MimeType -eq "image/jpeg"
+          $quality = New-Object System.Drawing.Imaging.EncoderParameters 1
+          $quality.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter ([System.Drawing.Imaging.Encoder]::Quality), 60L
+          foreach ($file in Get-ChildItem pictures -Filter *.png) {
+            $image = [System.Drawing.Image]::FromFile($file.FullName)
+            $memory = New-Object System.IO.MemoryStream
+            $image.Save($memory, $codec, $quality)
+            "PICTURE $($file.BaseName) $([Convert]::ToBase64String($memory.ToArray()))"
+          }
