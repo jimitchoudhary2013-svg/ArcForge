@@ -1,0 +1,66 @@
+/** "12 h 34 m", "48 m", "Never played" — never a bare seconds count. */
+export function formatPlaytime(seconds: number): string {
+  if (seconds <= 0) return "Never played";
+  if (seconds < 60) return "Under a minute";
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.round((seconds % 3600) / 60);
+  if (hours === 0) return `${minutes} m`;
+  if (minutes === 0) return `${hours} h`;
+  return `${hours} h ${minutes} m`;
+}
+
+/** Elapsed time for a running game: 00:04:12 */
+export function formatElapsed(seconds: number): string {
+  const safe = Math.max(0, Math.floor(seconds));
+  const h = Math.floor(safe / 3600);
+  const m = Math.floor((safe % 3600) / 60);
+  const s = safe % 60;
+  const pad = (n: number) => n.toString().padStart(2, "0");
+  return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
+}
+
+export function formatLastPlayed(unixSeconds: number | null): string {
+  if (!unixSeconds) return "Never played";
+  const then = new Date(unixSeconds * 1000);
+  const days = Math.floor((Date.now() - then.getTime()) / 86_400_000);
+  if (days <= 0) return "Today";
+  if (days === 1) return "Yesterday";
+  if (days < 7) return `${days} days ago`;
+  if (days < 30) return `${Math.floor(days / 7)} weeks ago`;
+  return then.toLocaleDateString(undefined, {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+  });
+}
+
+export function formatSize(bytes: number | null): string {
+  if (bytes === null || bytes <= 0) return "Unknown size";
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  let value = bytes;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit += 1;
+  }
+  return `${value.toFixed(value >= 10 || unit === 0 ? 0 : 1)} ${units[unit]}`;
+}
+
+/** Stable hue per title so placeholder art stays the same between launches. */
+export function titleHue(title: string): number {
+  let hash = 0;
+  for (let i = 0; i < title.length; i += 1) {
+    hash = (hash * 31 + title.charCodeAt(i)) % 360_000;
+  }
+  return hash % 360;
+}
+
+export function initials(title: string): string {
+  const words = title
+    .replace(/[^\p{L}\p{N} ]/gu, " ")
+    .split(/\s+/)
+    .filter(Boolean);
+  if (words.length === 0) return "?";
+  if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
+  return (words[0][0] + words[1][0]).toUpperCase();
+}

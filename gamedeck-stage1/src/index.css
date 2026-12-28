@@ -1,0 +1,74 @@
+@import "tailwindcss";
+
+/* Class-based dark mode: the app sets `.dark` on <html> itself so that
+   "follow the system setting" stays our decision rather than the browser's. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  /* Light theme is the default set; `.dark` below overrides the same names. */
+  --color-surface-0: #f4f6fb;
+  --color-surface-1: #ffffff;
+  --color-surface-2: #eef1f8;
+  --color-surface-3: #e2e7f2;
+  --color-ink-1: #141922;
+  --color-ink-2: #4d586b;
+  --color-ink-3: #7a869b;
+  --color-line: #d8dfec;
+  --color-accent: #1a7fe0;
+  --color-accent-soft: #d8ebfd;
+  --color-danger: #c2322c;
+  --color-good: #117a52;
+
+  --radius-card: 0.875rem;
+  --font-sans: "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+}
+
+.dark {
+  --color-surface-0: #0b0e14;
+  --color-surface-1: #121722;
+  --color-surface-2: #1a2130;
+  --color-surface-3: #232c3d;
+  --color-ink-1: #e7ecf6;
+  --color-ink-2: #9aa7bd;
+  --color-ink-3: #68748a;
+  --color-line: #232c3b;
+  --color-accent: #4cb8f8;
+  --color-accent-soft: #10293d;
+  --color-danger: #ff6b63;
+  --color-good: #4ad8a0;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  font-family: var(--font-sans);
+  overflow: hidden;
+}
+
+/* A focus ring that is always visible, including for gamepad/arrow-key
+   navigation in a later stage, which is why it is not :focus-visible only. */
+:focus {
+  outline: none;
+}
+
+.focusable:focus-visible,
+.focusable[data-focused="true"] {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--color-surface-3);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
