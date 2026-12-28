@@ -1,4 +1,4 @@
-# GameDeck
+# ARCFORGE
 
 A desktop game launcher for Windows: finds your installed games, shows them as
 one library, and starts them on this PC or offers them to Moonlight.
@@ -24,6 +24,12 @@ database.
 - **Playtime that is actually correct**, see *Following a game* below.
 - **Sunshine**: one switch offers the whole library to Moonlight, one switch per
   game leaves it out. See *Sunshine* below.
+- **Discover** (`src-tauri/src/shop`): public lists and pages of Steam, Epic and
+  GOG, kept for a while so they are asked little. None of these addresses is a
+  documented interface, so every field is optional and one store changing costs
+  one shelf.
+- **Downloads** (`src-tauri/src/downloads.rs`): `steam://install`, then only what
+  Steam's own files say. Nothing here can pause, cancel or guess.
 - Covers and banners from the launchers' own caches, favourites, tags, search,
   sorting, dark and light themes, a notification area icon, starting with
   Windows.
@@ -34,11 +40,11 @@ Planned: Moonlight hosts as tabs, gamepad navigation, a list view, SteamGridDB.
 
 ## Building it from source (developers only)
 
-**Just want to use GameDeck? [Download it here](../README.md#download) instead.**
+**Just want to use ARCFORGE? [Download it here](../README.md#download) instead.**
 You need none of the steps below.
 
 To build it yourself you need three things once: the Microsoft C++ build tools,
-Rust, and Node.js. After that, building GameDeck is two commands.
+Rust, and Node.js. After that, building ARCFORGE is two commands.
 
 ### 1. Rust and the C++ build tools
 
@@ -106,7 +112,7 @@ itself when it finishes. Later starts take seconds.
 pnpm tauri build
 ```
 
-This writes `GameDeck_0.2.0_x64-setup.exe` to
+This writes `ARCFORGE_0.2.0_x64-setup.exe` to
 `src-tauri\target\release\bundle\nsis\`. It installs per-user, so it needs
 no administrator rights, and it runs on any Windows 11 machine without Rust or
 Node installed.
@@ -129,7 +135,7 @@ optional Windows feature, which Windows 11 ships disabled — add `"msi"` to
 ```
 %APPDATA%\dev.gamedeck.app\
   library.db           SQLite database (WAL mode)
-  covers\ heroes\ icons\   GameDeck's own copies of the artwork
+  covers\ heroes\ icons\   ARCFORGE's own copies of the artwork
   sunshine\            covers in the form Sunshine wants
   sunshine-backups\    Sunshine's list as it was before each change (last 20)
 ```
@@ -183,7 +189,7 @@ same job, so "is it still running?" becomes "is the job empty?". That survives
 launchers that exit and leave the real game behind.
 
 A game that belongs to Steam, Epic or another launcher is started by it, outside
-our job. For that case GameDeck looks for programs running from the game's
+our job. For that case ARCFORGE looks for programs running from the game's
 folder. Until one appears it says "Starting in Steam…", and that wait is not
 playtime.
 The same check decides what **Force quit** closes, so it is deliberately strict.
@@ -196,21 +202,21 @@ Playtime is added up while the game is seen running. Waiting for a launcher to
 hand over is not counted, and neither is time the PC spent asleep. Progress is
 saved every 30 seconds, so a crash or power cut costs at most half a minute.
 
-Quitting GameDeck never closes your game. If you close the window mid-game, it
+Quitting ARCFORGE never closes your game. If you close the window mid-game, it
 offers to keep counting in the background and close itself when you stop playing.
 
 ### Sunshine
 
-With a sign-in, GameDeck uses Sunshine's own API on `https://localhost:47990`.
-Sunshine makes its own certificate, so GameDeck remembers the one it saw when
+With a sign-in, ARCFORGE uses Sunshine's own API on `https://localhost:47990`.
+Sunshine makes its own certificate, so ARCFORGE remembers the one it saw when
 you signed in and never sends the password to anything that shows another.
 
-Without one it edits `apps.json`. That file is in Program Files, so GameDeck
+Without one it edits `apps.json`. That file is in Program Files, so ARCFORGE
 starts a second copy of itself as administrator, which accepts only a list that
 matches the checksum it was given, saves it, and closes. This happens only after
-you pressed the button; in the background GameDeck never causes a prompt.
+you pressed the button; in the background ARCFORGE never causes a prompt.
 
-Either way the list is backed up first. Entries GameDeck makes carry a
+Either way the list is backed up first. Entries ARCFORGE makes carry a
 `gamedeck-id`. Anything without one is left alone, and so is an entry you edited
 afterwards. Sunshine is only ever restarted after you agree to it.
 
@@ -251,7 +257,7 @@ parameters alone.
 ---
 
 **EA's encrypted list is left alone.** The EA app keeps its library encrypted.
-GameDeck reads the plain file every EA game has in its own folder instead of
+ARCFORGE reads the plain file every EA game has in its own folder instead of
 breaking that open.
 
 Titles are set in [Archivo](https://github.com/Omnibus-Type/Archivo), under the
