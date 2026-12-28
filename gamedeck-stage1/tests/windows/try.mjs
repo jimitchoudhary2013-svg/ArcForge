@@ -214,7 +214,7 @@ await step("Adding a game by hand", async () => {
   await app.press("Add a game");
   await app.type("Game file", "C:\\By Hand\\Nothing\\there.exe");
   await app.press("Add to library");
-  await until("a refusal", async () => /exist|not found/i.test(await app.text()), 10);
+  await until("a refusal", async () => /There is no file at/.test(await app.text()), 10);
   await app.type("Game file", "C:\\By Hand\\Tiny Trains\\TinyTrains.exe");
   await app.press("Add to library");
   await until("Tiny Trains", () => shows(["Tiny Trains"]), 10);
