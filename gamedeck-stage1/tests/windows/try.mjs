@@ -4,7 +4,7 @@
 //
 //   node try.mjs <new installer> <folder for pictures> [older installer]
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import https from "node:https";
 import { join } from "node:path";
 import { Window, sleep, until } from "./devtools.mjs";
@@ -139,10 +139,21 @@ await step("Installing", async () => {
 
 // ------------------------------------------------------------- finding games
 
-const FOUND = [
-  "Cinder Valley", "Fathom", "Hollow Orchard", "Lantern Bay", "Moss and Iron",
-  "Night Tram", "Star Courier", "Switchback",
-];
+/** What make-games.ps1 put there, and whose it is. */
+const SOURCES = {
+  "Cinder Valley": "steam", "Lantern Bay": "steam", "Moss and Iron": "steam",
+  "Night Tram": "steam", "Star Courier": "steam", Switchback: "steam",
+  Fathom: "epic", "Hollow Orchard": "gog", "Ember Pass": "ubisoft",
+  "Glass Meridian": "ea", Kitefall: "xbox", "Paper Fleet": "battlenet",
+  "Marble Kingdom": "riot", "Copper Crown": "rockstar", "Signal Ridge": "amazon",
+  "Little Lighthouse": "itch",
+};
+const FOUND = Object.keys(SOURCES);
+const library = () => app.command("list_games", { includeHidden: true });
+const find = async (title) => (await library()).find((game) => game.title === title);
+// Written by Valve's own tool, if it could be downloaded.
+const VALVE = "Steamworks SDK Redist";
+const hasValve = existsSync("C:\\steamcmd\\steamapps\\appmanifest_1007.acf");
 
 await step("Games appear by themselves", async () => {
   await until("all games", () => shows(FOUND), 60);
@@ -153,9 +164,14 @@ await step("Games appear by themselves", async () => {
       return covers.length >= 8 && covers.every((i) => i.complete && i.naturalWidth > 0);
     })()`),
   );
-  const sources = Object.fromEntries((await app.command("list_games", { includeHidden: true })).map((g) => [g.title, g.source]));
-  check("Steam, Epic and GOG are told apart",
-    sources["Lantern Bay"] === "steam" && sources.Fathom === "epic" && sources["Hollow Orchard"] === "gog", sources);
+  for (const [title, source] of Object.entries(SOURCES)) {
+    const game = await find(title);
+    check(`${source}: ${title}`, game?.source === source && game.ready, game);
+  }
+  if (hasValve) {
+    const game = await find(VALVE);
+    check("a Steam file written by Valve itself is read", game?.source === "steam" && game.installSize > 0, game);
+  } else console.log("       Valve's tool was not available, so its file was not tried");
   await app.picture(join(pictures, "1-library.png"));
 });
 
@@ -165,7 +181,7 @@ await step("A folder of other games", async () => {
   await until("Brick Alley", () => shows(["Brick Alley"]), 60);
   const all = await titles();
   check("uninstallers and redistributables are left out", !all.some((t) => /unins|redist/i.test(t)), all);
-  check("no game is there twice", all.length === new Set(all).size && all.length === FOUND.length + 2, all);
+  check("no game is there twice", all.length === new Set(all).size && all.length === FOUND.length + 2 + (hasValve ? 1 : 0), all);
 });
 
 // ------------------------------------------------------------------- playing
@@ -192,6 +208,43 @@ await step("Starting a game directly, and closing it yourself", async () => {
   await sleep(6000);
   powershell("Stop-Process -Name brick");
   await until("the time to be saved", async () => /Under a minute, today/.test(await card("Brick Alley")), 60);
+});
+
+await step("Adding a game by hand", async () => {
+  await app.press("Add a game");
+  await app.type("Game file", "C:\\By Hand\\Nothing\\there.exe");
+  await app.press("Add to library");
+  await until("a refusal", async () => /exist|not found/i.test(await app.text()), 10);
+  await app.type("Game file", "C:\\By Hand\\Tiny Trains\\TinyTrains.exe");
+  await app.press("Add to library");
+  await until("Tiny Trains", () => shows(["Tiny Trains"]), 10);
+  check("it can be started", (await find("Tiny Trains"))?.ready === true);
+});
+
+await step("Starting games through every other launcher", async () => {
+  // The launchers here are stand-ins: this proves what they are asked, not what
+  // the real ones answer.
+  const asked = () => (existsSync("C:\\Stand-in\\asked.txt") ? readFileSync("C:\\Stand-in\\asked.txt", "utf8") : "");
+  const all = [
+    ["Fathom", "Fathom", "com.epicgames.launcher://apps/ns%3Aitem%3AFathom?action=launch&silent=true"],
+    ["Ember Pass", "EmberPass", "uplay://launch/4242/0"],
+    ["Marble Kingdom", "MarbleKingdom", "--launch-product=marblekingdom --launch-patchline=live"],
+    ["Copper Crown", "CopperCrown", "-launchTitleInFolder C:\\Rockstar Library\\Copper Crown"],
+    ["Signal Ridge", "SignalRidge", "amazon-games://play/amzn1.sample.1"],
+    ["Hollow Orchard", "HollowOrchard"], ["Glass Meridian", "GlassMeridian"],
+    ["Paper Fleet", "PaperFleet"], ["Little Lighthouse", "LittleLighthouse"],
+    ["Tiny Trains", "TinyTrains"],
+  ];
+  for (const [title, program, request] of all) {
+    try {
+      await app.press(`Play ${title}`);
+      await until("the clock", async () => /Playing for/.test(await card(title)), 30);
+      check(`${title} (${request ? "through its launcher" : "its own file"})`, running(program) && (!request || asked().includes(request)), asked());
+      powershell(`Stop-Process -Name ${program}`);
+    } catch (err) {
+      check(title, false, `${err.message}; asked so far: ${asked()}`);
+    }
+  }
 });
 
 await step("Opening a launcher itself", async () => {
@@ -320,6 +373,55 @@ if (existsSync(`${SUNSHINE}\\sunshine.exe`)) {
   console.log("\nSunshine could not be installed here, so it was not tried.");
 }
 
+// ------------------------------------------------- artwork, and losing Steam
+
+const manifest = (id) => `C:\\Steam\\steamapps\\appmanifest_${id}.acf`;
+
+await step("Artwork from the real picture servers", async () => {
+  // Real ids, so that Steam's server has something to answer. Nothing is installed.
+  const real = { 620: "Portal 2", 1145360: "Hades", 1030300: "Hollow Knight: Silksong" };
+  for (const [id, name] of Object.entries(real)) {
+    mkdirSync(`C:\\Steam\\steamapps\\common\\app${id}`, { recursive: true });
+    writeFileSync(manifest(id), `"AppState" { "appid" "${id}" "name" "${name}" "StateFlags" "4" "installdir" "app${id}" "SizeOnDisk" "1" }`);
+  }
+  // Epic publishes the store entries of its free games in the same form as the
+  // launcher's own catalogue.
+  const free = await fetch("https://store-site-backend-static.ak.epicgames.com/freeGamesPromotions").then((r) => r.json()).catch(() => null);
+  const entry = free?.data?.Catalog?.searchStore?.elements?.find((e) => e.keyImages?.some((i) => i.type === "OfferImageTall"));
+  if (entry) {
+    const folder = join(process.env.ProgramData, "Epic\\EpicGamesLauncher\\Data\\Catalog");
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, "catcache.bin"), Buffer.from(JSON.stringify([{ ...entry, id: "item" }])).toString("base64"));
+    console.log(`       Epic picture: ${entry.keyImages.find((i) => i.type === "OfferImageTall").url}`);
+  } else console.log("       Epic's list of free games was not available");
+  await app.press("Library");
+  await app.command("find_games");
+  for (const name of Object.values(real)) {
+    const game = await find(name);
+    check(`Steam cover for ${name}`, Boolean(game?.coverPath), game?.coverPath);
+    check(`Steam banner for ${name}`, Boolean(game?.heroPath), game?.heroPath);
+  }
+  if (entry) check("Epic cover", Boolean((await find("Fathom"))?.coverPath), await find("Fathom"));
+});
+
+await step("Steam is uninstalled", async () => {
+  powershell(`Stop-Process -Name steam -ErrorAction SilentlyContinue
+    Remove-Item -Recurse -Force C:\\Steam, HKCU:\\Software\\Valve\\Steam, HKCU:\\Software\\Classes\\steam`);
+  const before = await library();
+  await app.press("Find games");
+  await until("Lantern Bay to go", async () => !(await shows(["Lantern Bay"])), 60);
+  const now = await library();
+  const deleted = now.filter((g) => g.source === "steam" && g.installPath === null).map((g) => g.title);
+  check("games deleted with Steam are listed as not installed", ["Lantern Bay", "Night Tram", "Moss and Iron"].every((t) => deleted.includes(t)), deleted);
+  check("nothing was lost from the library", now.length === before.length, [before.length, now.length]);
+  check("the other launchers' games are all still there", await shows(FOUND.filter((t) => SOURCES[t] !== "steam")), await titles());
+  check("Steam is no longer shown as installed", (await app.command("list_launchers")).find((l) => l.id === "steam").installed === false);
+  // Its second library is still on the disk.
+  await app.press("Play Star Courier");
+  await app.says("Star Courier starts through Steam, which isn't installed any more", 15);
+  await app.picture(join(pictures, "9-steam-gone.png"));
+});
+
 // -------------------------------------------------------------------- closing
 
 await step("Starting hidden, the way Windows does it", async () => {
@@ -336,7 +438,7 @@ await step("Starting hidden, the way Windows does it", async () => {
   spawn(EXE, [], { detached: true, stdio: "ignore" }).unref();
   await until("the window", isVisible, 15);
   check("there is still one GameDeck", powershell("@(Get-Process gamedeck).Count") === "1");
-  check("the library is unchanged", (await until("the games", titles)).length >= FOUND.length);
+  check("the library is unchanged", (await until("the games", titles)).includes("Fathom"));
 });
 
 console.log(failures ? `\n${failures} problem(s).` : "\nEverything worked.");

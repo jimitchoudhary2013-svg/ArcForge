@@ -120,6 +120,12 @@ async fn load(tx: &mut Transaction<'_, Sqlite>) -> AppResult<Vec<Known>> {
         .collect()
 }
 
+/// The folder is gone while its drive is there. A drive that is unplugged says
+/// nothing about what is on it.
+fn was_deleted(folder: &Path) -> bool {
+    !folder.is_dir() && folder.ancestors().last().is_some_and(Path::is_dir)
+}
+
 /// `complete`: the source listed everything it has, so whatever is missing has
 /// been uninstalled.
 pub async fn import(
@@ -165,23 +171,25 @@ pub async fn import(
         result.ids.insert(game.app_id.clone(), id);
     }
 
-    if complete {
-        let present: HashSet<&str> = found.iter().map(|game| game.app_id.as_str()).collect();
-        for entry in &known {
-            let gone = entry.source == source
-                && entry.folder.is_some()
-                && entry
-                    .app_id
-                    .as_deref()
-                    .is_some_and(|id| !present.contains(id));
-            if gone {
-                sqlx::query("UPDATE games SET install_path = NULL, updated_at = ?2 WHERE id = ?1")
-                    .bind(entry.id)
-                    .bind(now_unix())
-                    .execute(&mut *tx)
-                    .await?;
-                result.gone += 1;
-            }
+    let present: HashSet<&str> = found.iter().map(|game| game.app_id.as_str()).collect();
+    for entry in &known {
+        let Some(folder) = entry.folder.as_deref().filter(|_| entry.source == source) else {
+            continue;
+        };
+        let missing = entry
+            .app_id
+            .as_deref()
+            .is_some_and(|id| !present.contains(id));
+        // Without the launcher nobody can list its games, but a game whose
+        // folder was deleted is gone all the same. A folder scan never decides
+        // this: only the user knows where such a game went.
+        if missing && (complete || (source != "scan" && was_deleted(Path::new(folder)))) {
+            sqlx::query("UPDATE games SET install_path = NULL, updated_at = ?2 WHERE id = ?1")
+                .bind(entry.id)
+                .bind(now_unix())
+                .execute(&mut *tx)
+                .await?;
+            result.gone += 1;
         }
     }
     tx.commit().await?;
@@ -526,6 +534,33 @@ mod tests {
         assert_eq!(view.game.title, "Hades (my favourite)");
         assert_eq!(view.tags, ["roguelike"]);
         assert!(view.exe_exists);
+    }
+
+    /// Removing Steam deletes its games as well, and leaves nobody to ask.
+    #[tokio::test]
+    async fn games_that_went_away_with_their_launcher_leave_the_library() {
+        let fake = FakePc::new();
+        let pool = pool(&fake).await;
+        let found = [game(&fake, "1", "Hades"), game(&fake, "2", "Portal 2")];
+        let ids = import(&pool, "steam", &found, true).await.unwrap().ids;
+        std::fs::remove_dir_all(found[0].folder.as_ref().unwrap()).unwrap();
+
+        // Steam is not there any more, so its list is empty and incomplete.
+        assert_eq!(import(&pool, "steam", &[], false).await.unwrap().gone, 1);
+        let folder = |view: GameView| view.game.install_path;
+        assert_eq!(folder(get_game(&pool, ids["1"]).await.unwrap()), None);
+        // This one is still on the disk, in a library Steam did not delete.
+        assert!(folder(get_game(&pool, ids["2"]).await.unwrap()).is_some());
+    }
+
+    #[test]
+    fn an_unplugged_drive_does_not_uninstall_anything() {
+        let fake = FakePc::new();
+        assert!(was_deleted(&fake.path("D/Hades")));
+        assert!(!was_deleted(&fake.root));
+        if cfg!(windows) {
+            assert!(!was_deleted(Path::new(r"Q:\SteamLibrary\Hades")));
+        }
     }
 
     /// If a launcher could not be read, nothing is marked as uninstalled.

@@ -3,7 +3,7 @@
 
 use crate::art;
 use crate::error::{AppError, AppResult};
-use crate::launcher::{self, Ask, AskRequest, GameStatus, LaunchedGame, SpawnRequest};
+use crate::launcher::{self, Ask, AskRequest, GameStatus, LaunchError, LaunchedGame, SpawnRequest};
 use crate::library::{self, blocking};
 use crate::models::*;
 use crate::pc::Pc;
@@ -428,7 +428,13 @@ pub async fn launch_game(
     }
 
     // The administrator prompt blocks until it is answered.
-    let mut game = tokio::task::block_in_place(|| plan.start())?;
+    let mut game = tokio::task::block_in_place(|| plan.start()).map_err(|err| {
+        match (err, Store::from_id(&view.game.source)) {
+            // Its files are still here, for example in a second Steam library.
+            (LaunchError::NoLauncher(_), Some(store)) => launcher_gone(&view, store),
+            (err, _) => err.into(),
+        }
+    })?;
 
     let session_id = match queries::start_session(&state.pool, game_id, &exe_path).await {
         Ok(id) => id,
@@ -473,12 +479,20 @@ enum How {
 }
 
 impl LaunchPlan {
-    fn start(&self) -> Result<LaunchedGame, launcher::LaunchError> {
+    fn start(&self) -> Result<LaunchedGame, LaunchError> {
         match &self.how {
             How::File(request) => launcher::launch(request),
             How::Launcher(request) => launcher::ask(request),
         }
     }
+}
+
+fn launcher_gone(view: &GameView, store: Store) -> AppError {
+    AppError::user(format!(
+        "{} starts through {}, which isn't installed any more. Install {1} again, or turn on \"Start without {1}\" in the game's details.",
+        view.game.title,
+        store.name()
+    ))
 }
 
 async fn how_to_start(state: &AppState, view: &GameView) -> AppResult<LaunchPlan> {
@@ -507,13 +521,9 @@ async fn how_to_start(state: &AppState, view: &GameView) -> AppResult<LaunchPlan
             })
             .await?
         };
-        let start = start.ok_or_else(not_installed)?.ok_or_else(|| {
-            AppError::user(format!(
-                "{} starts through {}, which isn't installed any more. Install {1} again, or turn on \"Start without {1}\" in the game's details.",
-                view.game.title,
-                store.name()
-            ))
-        })?;
+        let start = start
+            .ok_or_else(not_installed)?
+            .ok_or_else(|| launcher_gone(view, store))?;
         let ask = match start {
             StartWith::OwnFile => None,
             StartWith::Link(link) => Some(Ask::Link(link)),

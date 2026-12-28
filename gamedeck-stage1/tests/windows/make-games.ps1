@@ -31,6 +31,24 @@ static class Steam {
 }
 '@
 
+# The other launchers. It notes what it was asked for, and starts the game whose
+# id is in the request.
+Build "store" @'
+using System; using System.Diagnostics; using System.IO; using System.Threading;
+static class Store {
+  static void Main(string[] args) {
+    if (args.Length == 0) { Thread.Sleep(600000); return; }
+    var asked = String.Join(" ", args);
+    File.AppendAllText(@"C:\Stand-in\asked.txt", asked + "\n");
+    foreach (var game in Directory.GetFiles(@"C:\Stand-in", "*.game"))
+      if (asked.Contains(Path.GetFileNameWithoutExtension(game))) {
+        Thread.Sleep(2000);
+        Process.Start(File.ReadAllText(game));
+      }
+  }
+}
+'@
+
 function Copy-Program($name, $to) {
   New-Item -ItemType Directory -Force (Split-Path $to) | Out-Null
   Copy-Item "$work\$name.exe" $to
@@ -88,15 +106,111 @@ foreach ($title in "Lantern Bay", "Star Courier", "Night Tram", "Switchback", "M
 }
 Write-Text "$steam\userdata\7\config\localconfig.vdf" "`"UserLocalConfigStore`" { `"Software`" { `"Valve`" { `"Steam`" { `"apps`" { $played } } } } }"
 
+function Register-Link($scheme, $exe) {
+  New-Item -Force "HKCU:\Software\Classes\$scheme\shell\open\command" -Value "`"$exe`" `"%1`"" | Out-Null
+  Set-Item "HKCU:\Software\Classes\$scheme" "URL:$scheme protocol"
+  Set-ItemProperty "HKCU:\Software\Classes\$scheme" "URL Protocol" ""
+}
+
+function Set-Values($key, $values) {
+  New-Item -Force $key | Out-Null
+  $values.GetEnumerator() | ForEach-Object { Set-ItemProperty $key $_.Key $_.Value }
+}
+
+$uninstall = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"
+
+# Valve's own tool leaves a library like Steam's behind, written by Valve.
+if (Test-Path "C:\steamcmd\steamapps\appmanifest_*.acf") {
+  $list = "$steam\steamapps\libraryfolders.vdf"
+  Write-Text $list ((Get-Content $list -Raw).TrimEnd().TrimEnd("}") + "`t`"2`" { `"path`" `"C:\\steamcmd`" }`n}")
+  Write-Host "Written by Valve:"; Get-Content "C:\steamcmd\steamapps\appmanifest_*.acf" | Write-Host
+}
+
 # --- Epic Games
 
-Copy-Program "steam" "${env:ProgramFiles(x86)}\Epic Games\Launcher\Portal\Binaries\Win64\EpicGamesLauncher.exe"
+$epic = "${env:ProgramFiles(x86)}\Epic Games\Launcher\Portal\Binaries\Win64\EpicGamesLauncher.exe"
+Copy-Program "store" $epic
+Register-Link "com.epicgames.launcher" $epic
 Copy-Program "game" "C:\Program Files\Epic Games\Fathom\Fathom.exe"
+Write-Text "C:\Stand-in\Fathom.game" "C:\Program Files\Epic Games\Fathom\Fathom.exe"
 Write-Text "$env:ProgramData\Epic\EpicGamesLauncher\Data\Manifests\0123.item" (ConvertTo-Json @{
   AppName = "Fathom"; DisplayName = "Fathom"; InstallLocation = "C:\Program Files\Epic Games\Fathom"
   LaunchExecutable = "Fathom.exe"; CatalogNamespace = "ns"; CatalogItemId = "item"
   AppCategories = @("public", "games", "applications"); InstallSize = 9000000000
 })
+
+# --- Ubisoft Connect
+
+$ubisoft = "${env:ProgramFiles(x86)}\Ubisoft\Ubisoft Game Launcher\UbisoftConnect.exe"
+Copy-Program "store" $ubisoft
+Register-Link "uplay" $ubisoft
+Copy-Program "game" "C:\Ubisoft Games\Ember Pass\EmberPass.exe"
+Write-Text "C:\Stand-in\4242.game" "C:\Ubisoft Games\Ember Pass\EmberPass.exe"
+Set-Values "HKLM:\SOFTWARE\WOW6432Node\Ubisoft\Launcher\Installs\4242" @{ InstallDir = "C:/Ubisoft Games/Ember Pass/" }
+
+# --- EA: only the file every EA game has next to it, no EA app
+
+$ea = "$env:ProgramFiles\EA Games\Glass Meridian"
+Copy-Program "game" "$ea\GlassMeridian.exe"
+Write-Text "$ea\__Installer\installerdata.xml" @"
+<?xml version="1.0" encoding="utf-8"?>
+<DiPManifest version="4.0">
+  <contentIDs><contentID>900100</contentID></contentIDs>
+  <gameTitles><gameTitle locale="en_US">Glass Meridian</gameTitle></gameTitles>
+  <runtime><launcher uid="1"><trial>0</trial>
+    <filePath>[HKEY_LOCAL_MACHINE\SOFTWARE\EA Games\Glass Meridian\Install Dir]GlassMeridian.exe</filePath>
+  </launcher></runtime>
+</DiPManifest>
+"@
+
+# --- Xbox. Listing only: Windows starts these itself, and only real ones.
+
+$xbox = "C:\Xbox Library\Kitefall\Content"
+Copy-Program "game" "$xbox\Kitefall.exe"
+$marker = [Text.Encoding]::ASCII.GetBytes("RGBX") + [BitConverter]::GetBytes([uint32]1) + [Text.Encoding]::Unicode.GetBytes("Xbox Library`0")
+[IO.File]::WriteAllBytes("C:\.GamingRoot", $marker)
+Write-Text "$xbox\appxmanifest.xml" '<?xml version="1.0" encoding="utf-8"?><Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"><Identity Name="Sample.Kitefall" Publisher="CN=Sample" Version="1.0.0.0"/><Properties><DisplayName>ms-resource:Title</DisplayName></Properties><Applications><Application Id="Game" Executable="GameLaunchHelper.exe"/></Applications></Package>'
+Write-Text "$xbox\MicrosoftGame.config" '<?xml version="1.0" encoding="utf-8"?><Game configVersion="1"><ExecutableList><Executable Name="Kitefall.exe" Id="Game"/></ExecutableList><ShellVisuals DefaultDisplayName="Kitefall"/></Game>'
+
+# --- Battle.net
+
+Copy-Program "store" "${env:ProgramFiles(x86)}\Battle.net\Battle.net.exe"
+Copy-Program "game" "C:\Blizzard Games\Paper Fleet\PaperFleet.exe"
+Set-Values "$uninstall\Paper Fleet" @{
+  DisplayName = "Paper Fleet"; Publisher = "Sample"; InstallLocation = "C:\Blizzard Games\Paper Fleet"
+  UninstallString = '"C:\ProgramData\Battle.net\Agent\Blizzard Uninstaller.exe" --lang=enUS --uid=paperfleet --displayname="Paper Fleet"'
+}
+
+# --- Riot
+
+$riot = "C:\Riot Games\Riot Client\RiotClientServices.exe"
+Copy-Program "store" $riot
+Copy-Program "game" "C:\Riot Games\Marble Kingdom\MarbleKingdom.exe"
+Write-Text "C:\Stand-in\marblekingdom.game" "C:\Riot Games\Marble Kingdom\MarbleKingdom.exe"
+Write-Text "$env:ProgramData\Riot Games\RiotClientInstalls.json" (ConvertTo-Json @{ rc_live = $riot.Replace("\", "/") })
+Write-Text "$env:ProgramData\Riot Games\Metadata\marblekingdom.live\marblekingdom.live.product_settings.yaml" "product_install_full_path: `"C:/Riot Games/Marble Kingdom`"`nshortcut_name: `"Marble Kingdom.lnk`"`n"
+
+# --- Rockstar
+
+$rockstar = "$env:ProgramFiles\Rockstar Games\Launcher\Launcher.exe"
+Copy-Program "store" $rockstar
+Copy-Program "game" "C:\Rockstar Library\Copper Crown\CopperCrown.exe"
+Write-Text "C:\Stand-in\Copper Crown.game" "C:\Rockstar Library\Copper Crown\CopperCrown.exe"
+Set-Values "$uninstall\Copper Crown" @{
+  DisplayName = "Copper Crown"; Publisher = "Rockstar Games"; InstallLocation = "C:\Rockstar Library\Copper Crown"
+  UninstallString = "`"$rockstar`" -enableFullMode -uninstall=coppercrown"
+}
+
+# --- Amazon Games and itch, whose lists make-databases.mjs writes
+
+$amazon = "$env:LOCALAPPDATA\Amazon Games\App\Amazon Games.exe"
+Copy-Program "store" $amazon
+Register-Link "amazon-games" $amazon
+Copy-Program "game" "C:\Amazon Games\Library\Signal Ridge\SignalRidge.exe"
+Write-Text "C:\Stand-in\amzn1.sample.1.game" "C:\Amazon Games\Library\Signal Ridge\SignalRidge.exe"
+Copy-Program "game" "C:\itch\little-lighthouse\LittleLighthouse.exe"
+node "$PSScriptRoot\make-databases.mjs"
+if ($LASTEXITCODE) { throw "could not make the databases" }
 
 # --- GOG
 
@@ -111,4 +225,5 @@ Copy-Program "game" "C:\Loose Games\Pocket Golf\PocketGolf.exe"
 Copy-Program "game" "C:\Loose Games\Pocket Golf\unins000.exe"
 Copy-Program "game" "C:\Loose Games\Brick Alley\bin\x64\brick.exe"
 Copy-Program "game" "C:\Loose Games\_CommonRedist\vcredist_x64.exe"
-Write-Host "9 invented games are ready."
+Copy-Program "game" "C:\By Hand\Tiny Trains\TinyTrains.exe"
+Write-Host "The invented games are ready."

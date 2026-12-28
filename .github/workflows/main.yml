@@ -87,7 +87,7 @@ jobs:
     name: Try it on Windows
     needs: windows
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     permissions:
       contents: read
       actions: read
@@ -120,6 +120,18 @@ jobs:
           gh release download --repo LizardByte/Sunshine --pattern Sunshine-Windows-AMD64-installer.msi
           $setup = Start-Process msiexec -Wait -PassThru -ArgumentList "/i", "$PWD\Sunshine-Windows-AMD64-installer.msi", "/qn", "/norestart"
           "Windows Installer finished with $($setup.ExitCode)"
+
+      # Leaves a small Steam library behind that Valve's own code wrote.
+      - name: Get a library written by Valve
+        continue-on-error: true
+        timeout-minutes: 6
+        run: |
+          Invoke-WebRequest https://steamcdn-a.akamaihd.net/client/installer/steamcmd.zip -OutFile steamcmd.zip
+          Expand-Archive steamcmd.zip C:\steamcmd
+          C:\steamcmd\steamcmd.exe +quit
+          C:\steamcmd\steamcmd.exe +login anonymous +app_update 1007 +quit
+          Get-ChildItem C:\steamcmd\steamapps
+          exit 0
 
       - name: Make up some games
         run: |
