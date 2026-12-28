@@ -30,10 +30,13 @@ Sunshine, Moonlight, gamepad navigation, tray.
 
 ---
 
-## Installing it on Windows 11
+## Building it from source (developers only)
 
-You need three things once: the Microsoft C++ build tools, Rust, and Node.js.
-After that, building GameDeck is two commands.
+**Just want to use GameDeck? [Download it here](../README.md#download) instead.**
+You need none of the steps below.
+
+To build it yourself you need three things once: the Microsoft C++ build tools,
+Rust, and Node.js. After that, building GameDeck is two commands.
 
 ### 1. Rust and the C++ build tools
 
