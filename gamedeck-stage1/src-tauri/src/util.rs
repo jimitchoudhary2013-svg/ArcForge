@@ -78,6 +78,18 @@ pub fn title_from_exe(exe: &str) -> String {
             }
         }
     }
+    // "Tiny Trains\\TinyTrains.exe": the folder is the same name, written out.
+    let squeezed = |name: &str| -> String {
+        name.chars()
+            .filter(|ch| ch.is_alphanumeric())
+            .flat_map(char::to_lowercase)
+            .collect()
+    };
+    if let Some(folder) = segments.iter().rev().nth(1) {
+        if folder.contains(' ') && squeezed(folder) == squeezed(stem) {
+            return prettify(folder);
+        }
+    }
     prettify(stem)
 }
 
@@ -268,6 +280,11 @@ mod tests {
             "Hollow Knight"
         );
         assert_eq!(title_from_exe(r"D:\Games\Hades\Hades.exe"), "Hades");
+        assert_eq!(
+            title_from_exe(r"C:\By Hand\Tiny Trains\TinyTrains.exe"),
+            "Tiny Trains"
+        );
+        assert_eq!(title_from_exe(r"C:\My Stuff\Tetra.exe"), "Tetra");
     }
 
     #[test]

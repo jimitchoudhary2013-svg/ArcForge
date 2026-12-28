@@ -13,10 +13,12 @@ mod gog;
 mod itch;
 mod riot;
 mod rockstar;
-mod steam;
+pub mod steam;
 mod ubisoft;
 mod vdf;
 mod xbox;
+
+pub use vdf::Block;
 
 use crate::pc::Pc;
 use std::path::{Path, PathBuf};

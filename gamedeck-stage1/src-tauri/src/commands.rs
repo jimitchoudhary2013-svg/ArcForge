@@ -2,14 +2,16 @@
 //! reaches the filesystem, the database or any process.
 
 use crate::art;
+use crate::downloads::{self, Request};
 use crate::error::{AppError, AppResult};
 use crate::launcher::{self, Ask, AskRequest, GameStatus, LaunchError, LaunchedGame, SpawnRequest};
 use crate::library::{self, blocking};
 use crate::models::*;
 use crate::pc::Pc;
 use crate::queries::{self, imports, streaming as choices};
+use crate::shop;
 use crate::state::{AppState, RunningEntry};
-use crate::stores::{StartWith, Store};
+use crate::stores::{steam, StartWith, Store};
 use crate::streaming;
 use crate::util::{now_unix, split_args};
 use std::collections::{HashMap, HashSet};
@@ -20,6 +22,8 @@ use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 pub const CLOSE_TO_TRAY: &str = "close_to_tray";
+/// May Discover ask the stores what they have? On unless switched off.
+const DISCOVER: &str = "discover_online";
 
 const POLL_INTERVAL: Duration = Duration::from_secs(2);
 const PRE_LAUNCH_TIMEOUT: Duration = Duration::from_secs(20);
@@ -211,6 +215,182 @@ pub async fn restore_removed_games(state: State<'_, AppState>) -> AppResult<()> 
     imports::forget_removed(&state.pool).await
 }
 
+// ------------------------------------------------------------- discover
+
+async fn may_ask_stores(state: &AppState) -> AppResult<()> {
+    if queries::is_on(&state.pool, DISCOVER, true).await? {
+        Ok(())
+    } else {
+        Err(AppError::DiscoverOff)
+    }
+}
+
+#[tauri::command]
+pub async fn store_shelf(
+    state: State<'_, AppState>,
+    ask: shop::Ask,
+    page: u32,
+) -> AppResult<shop::Shelf> {
+    may_ask_stores(&state).await?;
+    shop::shelf(&state.shop, &ask, page.min(200))
+        .await
+        .map_err(AppError::user)
+}
+
+/// Everything Steam says about one game.
+#[tauri::command]
+pub async fn store_page(state: State<'_, AppState>, app_id: String) -> AppResult<shop::Page> {
+    may_ask_stores(&state).await?;
+    shop::steam::page(&state.shop, &app_id)
+        .await
+        .map_err(AppError::user)
+}
+
+/// What a game's requirements can be compared with.
+#[tauri::command]
+pub async fn this_pc() -> AppResult<shop::ThisPc> {
+    blocking(|| shop::this_pc(steam::folder(&Pc::this_one()).as_deref())).await
+}
+
+#[tauri::command]
+pub async fn open_store_page(url: String) -> AppResult<()> {
+    if !shop::is_store_page(&url) {
+        return Err(AppError::user("ARCFORGE only opens the stores' own pages."));
+    }
+    blocking(move || launcher::open(&url, "")).await??;
+    Ok(())
+}
+
+/// Opens the page where a launcher's own makers offer it.
+#[tauri::command]
+pub async fn get_launcher(launcher_id: String) -> AppResult<()> {
+    let page = match known_store(&launcher_id)? {
+        Store::Steam => "https://store.steampowered.com/about/",
+        Store::Epic => "https://store.epicgames.com/en-US/download",
+        Store::Gog => "https://www.gog.com/galaxy",
+        store => {
+            return Err(AppError::user(format!(
+                "Get {} from its own website.",
+                store.name()
+            )))
+        }
+    };
+    blocking(move || launcher::open(page, "")).await??;
+    Ok(())
+}
+
+// ------------------------------------------------------------- downloads
+
+async fn asked_for(state: &AppState) -> AppResult<Vec<Request>> {
+    Ok(queries::get_setting(&state.pool, downloads::REQUESTS)
+        .await?
+        .and_then(|json| serde_json::from_str(&json).ok())
+        .unwrap_or_default())
+}
+
+async fn remember_asked(state: &AppState, list: &[Request]) -> AppResult<()> {
+    queries::set_setting(
+        &state.pool,
+        downloads::REQUESTS,
+        &serde_json::to_string(list)?,
+    )
+    .await
+}
+
+/// Hands a game to Steam, which shows its own window, checks that the account
+/// may have it, and does the downloading.
+#[tauri::command]
+pub async fn install_from_steam(
+    state: State<'_, AppState>,
+    app_id: String,
+    title: String,
+) -> AppResult<downloads::Overview> {
+    if !shop::steam::is_id(&app_id) {
+        return Err(AppError::user("That isn't a Steam game."));
+    }
+    if blocking(|| steam::folder(&Pc::this_one())).await?.is_none() {
+        return Err(AppError::NoSteam);
+    }
+    let link = format!("steam://install/{app_id}");
+    blocking(move || launcher::open(&link, ""))
+        .await?
+        .map_err(|err| match err {
+            LaunchError::NoLauncher(_) => AppError::NoSteam,
+            err => err.into(),
+        })?;
+    {
+        let _changing = state.installs.lock().await;
+        let mut list = asked_for(&state).await?;
+        list.retain(|known| known.app_id != app_id);
+        list.push(Request {
+            app_id,
+            title: title.trim().chars().take(200).collect(),
+            asked_at: now_unix(),
+        });
+        // Old ones that never came to anything.
+        let extra = list.len().saturating_sub(50);
+        list.drain(..extra);
+        remember_asked(&state, &list).await?;
+    }
+    list_downloads(state).await
+}
+
+#[tauri::command]
+pub async fn list_downloads(state: State<'_, AppState>) -> AppResult<downloads::Overview> {
+    let requests = asked_for(&state).await?;
+    blocking(move || downloads::overview(&Pc::this_one(), &requests)).await
+}
+
+/// Takes an install off the list. What Steam is doing stays Steam's business.
+#[tauri::command]
+pub async fn forget_download(
+    state: State<'_, AppState>,
+    app_id: String,
+) -> AppResult<downloads::Overview> {
+    {
+        let _changing = state.installs.lock().await;
+        let mut list = asked_for(&state).await?;
+        list.retain(|known| known.app_id != app_id);
+        remember_asked(&state, &list).await?;
+    }
+    list_downloads(state).await
+}
+
+async fn ask_steam(link: String) -> AppResult<()> {
+    if blocking(|| steam::folder(&Pc::this_one())).await?.is_none() {
+        return Err(AppError::NoSteam);
+    }
+    blocking(move || launcher::open(&link, "")).await??;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn open_steam_downloads() -> AppResult<()> {
+    ask_steam("steam://open/downloads".to_string()).await
+}
+
+/// What Steam can do with a game it installed. Steam asks before it removes
+/// anything.
+#[tauri::command]
+pub async fn steam_action(
+    state: State<'_, AppState>,
+    game_id: i64,
+    action: String,
+) -> AppResult<()> {
+    let game = queries::get_game(&state.pool, game_id).await?.game;
+    let app_id = game
+        .source_app_id
+        .filter(|id| game.source == Store::Steam.id() && shop::steam::is_id(id))
+        .ok_or_else(|| AppError::user("Only games from Steam can do that."))?;
+    let verb = match action.as_str() {
+        "store" => "store",
+        "check" => "validate",
+        "uninstall" => "uninstall",
+        _ => return Err(AppError::user("ARCFORGE doesn't know that action.")),
+    };
+    ask_steam(format!("steam://{verb}/{app_id}")).await
+}
+
 // ------------------------------------------------------------- streaming
 
 #[tauri::command]
@@ -328,7 +508,12 @@ pub async fn get_settings(state: State<'_, AppState>) -> AppResult<HashMap<Strin
 #[tauri::command]
 pub async fn set_setting(state: State<'_, AppState>, key: String, value: String) -> AppResult<()> {
     // The rest of the settings have commands that check what they are given.
-    const PLAIN: &[&str] = &[CLOSE_TO_TRAY, library::AUTOMATIC, library::DOWNLOAD_ART];
+    const PLAIN: &[&str] = &[
+        CLOSE_TO_TRAY,
+        DISCOVER,
+        library::AUTOMATIC,
+        library::DOWNLOAD_ART,
+    ];
     if !PLAIN.contains(&key.as_str()) || !matches!(value.as_str(), "0" | "1") {
         return Err(AppError::user("GameDeck doesn't know that setting."));
     }

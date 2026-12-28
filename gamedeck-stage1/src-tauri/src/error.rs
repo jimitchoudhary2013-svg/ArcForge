@@ -47,6 +47,13 @@ pub enum AppError {
     )]
     NotInstalled { title: String, launcher: String },
 
+    #[error("Steam isn't on this PC yet. Install it first, then try again.")]
+    NoSteam,
+
+    /// The user switched the online part off, so no store is asked anything.
+    #[error("Discover is switched off. Turn it on in Settings to see what the stores have.")]
+    DiscoverOff,
+
     #[error("No game with id {0} is in the library.")]
     UnknownGame(i64),
 
@@ -74,6 +81,8 @@ impl AppError {
             AppError::Launch(_) => "launch",
             AppError::SunshineApi(_) | AppError::SunshineFile(_) => "sunshine",
             AppError::NotInstalled { .. } => "not_installed",
+            AppError::NoSteam => "no_steam",
+            AppError::DiscoverOff => "discover_off",
             AppError::UnknownGame(_) => "unknown_game",
             AppError::AlreadyRunning { .. } => "already_running",
         }

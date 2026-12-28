@@ -42,6 +42,10 @@ pub struct AppState {
     /// Held while Sunshine's list is being changed.
     pub sunshine: Mutex<()>,
     pub sunshine_note: std::sync::Mutex<crate::streaming::Note>,
+    /// Discover's connection to the stores.
+    pub shop: crate::shop::Shop,
+    /// Held while the list of asked-for installs is being changed.
+    pub installs: Mutex<()>,
 }
 
 /// The search for games that runs in the background.
@@ -61,6 +65,8 @@ pub struct ScanState {
 impl AppState {
     pub fn new(pool: SqlitePool, app_data_dir: PathBuf, close_to_tray: bool) -> Self {
         Self {
+            shop: crate::shop::Shop::new(&app_data_dir),
+            installs: Mutex::new(()),
             pool,
             running: Mutex::new(HashMap::new()),
             launching: std::sync::Mutex::new(HashSet::new()),

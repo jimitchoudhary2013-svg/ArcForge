@@ -8,14 +8,15 @@ const FULLY_INSTALLED: i64 = 4;
 const PICTURES: &str = "https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps";
 
 /// Installed through Steam, but not something to play.
-fn is_tool(app_id: &str, title: &str) -> bool {
+pub fn is_tool(app_id: &str, title: &str) -> bool {
     app_id == "228980" // Steamworks Common Redistributables
+        || app_id == "1007" // Steamworks SDK Redist
         || title.starts_with("Steam Linux Runtime")
         || title == "Proton"
         || title.starts_with("Proton ")
 }
 
-fn folder(pc: &Pc) -> Option<PathBuf> {
+pub fn folder(pc: &Pc) -> Option<PathBuf> {
     [
         pc.text(Hive::CurrentUser, r"Software\Valve\Steam", "SteamPath"),
         pc.text(Hive::LocalMachine, r"SOFTWARE\Valve\Steam", "InstallPath"),
@@ -83,7 +84,7 @@ pub fn scan(pc: &Pc) -> Result<StoreScan, String> {
 }
 
 /// Steam's own folder plus every other library, on any drive.
-fn libraries(steam: &Path) -> Vec<PathBuf> {
+pub fn libraries(steam: &Path) -> Vec<PathBuf> {
     let mut libraries = vec![steam.to_path_buf()];
     let listed = [
         steam.join("steamapps").join("libraryfolders.vdf"),

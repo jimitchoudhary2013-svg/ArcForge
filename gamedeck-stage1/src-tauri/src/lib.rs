@@ -1,6 +1,7 @@
 mod art;
 mod commands;
 mod db;
+mod downloads;
 mod error;
 mod finder;
 mod launcher;
@@ -10,6 +11,7 @@ mod moonlight;
 mod pc;
 mod queries;
 mod secrets;
+mod shop;
 mod state;
 mod stores;
 mod streaming;
@@ -157,6 +159,16 @@ pub fn run() {
             commands::open_moonlight,
             commands::starts_with_windows,
             commands::start_with_windows,
+            commands::store_shelf,
+            commands::store_page,
+            commands::this_pc,
+            commands::open_store_page,
+            commands::get_launcher,
+            commands::install_from_steam,
+            commands::list_downloads,
+            commands::forget_download,
+            commands::open_steam_downloads,
+            commands::steam_action,
         ])
         .build(tauri::generate_context!())
         .expect("GameDeck failed to start")

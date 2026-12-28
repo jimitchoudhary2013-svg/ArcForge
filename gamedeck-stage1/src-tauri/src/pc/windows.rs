@@ -70,6 +70,13 @@ impl Registry for WindowsRegistry {
     }
 
     fn text(&self, hive: Hive, path: &str, name: &str) -> Option<String> {
-        Self::open(hive, path).find_map(|key| key.get_value::<String, _>(name).ok())
+        Self::open(hive, path).find_map(|key| {
+            key.get_value::<String, _>(name)
+                .or_else(|_| {
+                    key.get_value::<u32, _>(name)
+                        .map(|number| number.to_string())
+                })
+                .ok()
+        })
     }
 }
