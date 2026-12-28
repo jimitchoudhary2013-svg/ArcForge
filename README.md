@@ -1,6 +1,6 @@
 # GameDeck
 
-A game launcher for Windows 11. Start your games from one place and see how long you have really played them. This is an early version.
+A game launcher for Windows 11 and 10. Start your games from one place and see how long you have really played them. This is an early version.
 
 ## Download
 
