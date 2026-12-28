@@ -47,8 +47,6 @@ jobs:
 
       - name: Finding games, covers and Sunshine
         if: ${{ !cancelled() }}
-        env:
-          GAMEDECK_UNIT_TESTS: 1
         run: cargo test --manifest-path src-tauri/Cargo.toml --lib
 
   windows:

@@ -36,10 +36,22 @@ async function step(name, work) {
     await app?.picture(join(pictures, `problem-${failures}.png`)).catch(() => {});
     console.log(`        on screen: ${JSON.stringify(await app?.text().catch(() => ""))}`);
   }
+  // Even if the step worked out, the page should not have complained.
+  if (app?.errors.length) check("the page has no errors", false, app.errors.splice(0));
 }
 
 const powershell = (command) =>
   execFileSync("powershell", ["-NoProfile", "-Command", command], { encoding: "utf8" }).trim();
+
+/** The whole screen, with whatever Windows itself put there. */
+function desktop(name) {
+  const file = join(process.cwd(), pictures, `${name}.png`);
+  powershell(`Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+    $area = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+    $image = New-Object System.Drawing.Bitmap $area.Width, $area.Height
+    [System.Drawing.Graphics]::FromImage($image).CopyFromScreen($area.Location, [System.Drawing.Point]::Empty, $area.Size)
+    $image.Save('${file}')`);
+}
 const running = (name) => powershell(`@(Get-Process ${name} -ErrorAction SilentlyContinue).Count`) !== "0";
 
 function install(file) {
@@ -48,16 +60,21 @@ function install(file) {
 
 let app;
 async function open(...args) {
-  spawn(EXE, args, {
-    detached: true,
-    stdio: "ignore",
-    env: {
-      ...process.env,
-      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT}`,
-    },
-  }).unref();
-  app = await Window.open(PORT);
+  spawn(EXE, args, { detached: true, stdio: "ignore" }).unref();
+  try {
+    app = await Window.open(PORT);
+  } catch (err) {
+    desktop("not-opened");
+    console.log(powershell("Get-CimInstance Win32_Process -Filter \"Name like '%webview2%' or Name = 'gamedeck.exe'\" | ForEach-Object { $_.CommandLine }"));
+    console.log(` FAIL  ${err.message}`);
+    process.exit(1);
+  }
 }
+
+// Lets the test press buttons inside the window. As administrator, which is what
+// these machines run everything as, WebView2 only takes this from here.
+powershell(`New-Item -Force 'HKLM:\\Software\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArguments' | Out-Null
+  Set-ItemProperty 'HKLM:\\Software\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArguments' gamedeck.exe '--remote-debugging-port=${PORT}'`);
 
 async function quit() {
   app.command("quit_now").catch(() => {});
@@ -268,17 +285,17 @@ await step("Starting hidden, the way Windows does it", async () => {
   await quit();
   await open("--hidden");
   await sleep(3000);
-  const handle = () => powershell("(Get-Process gamedeck).MainWindowHandle");
-  check("no window is open", handle() === "0", handle());
+  const isVisible = () =>
+    powershell(`Add-Type -Namespace Test -Name User -MemberDefinition '
+      [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string kind, string title);
+      [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);'
+      [Test.User]::IsWindowVisible([Test.User]::FindWindow([NullString]::Value, "GameDeck"))`) === "True";
+  check("no window is open", !isVisible());
   // A second start only brings the first one to the front.
   spawn(EXE, [], { detached: true, stdio: "ignore" }).unref();
-  await until("the window", () => handle() !== "0", 15);
+  await until("the window", isVisible, 15);
   check("there is still one GameDeck", powershell("@(Get-Process gamedeck).Count") === "1");
   check("the library is unchanged", (await until("the games", titles)).length >= FOUND.length);
-});
-
-await step("Nothing went wrong behind the scenes", async () => {
-  check("the window reported no errors", app.errors.length === 0, app.errors);
 });
 
 console.log(failures ? `\n${failures} problem(s).` : "\nEverything worked.");

@@ -117,7 +117,9 @@ export function GameDetailsDialog({
   };
 
   // Locating a file changes the choice outside this form; follow it.
-  useEffect(() => setPrimaryExeId(game.primaryExeId ?? 0), [game.primaryExeId]);
+  useEffect(() => {
+    setPrimaryExeId(game.primaryExeId ?? 0);
+  }, [game.primaryExeId]);
 
   const pickWorkingDir = async () => {
     const picked = await open({ multiple: false, directory: true });

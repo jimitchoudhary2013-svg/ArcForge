@@ -123,7 +123,11 @@ export default function App() {
   const page = useRef<HTMLElement>(null);
   const place = view.kind === "launcher" ? `launcher ${view.id}` : view.kind;
   const list = `${place} ${sort} ${query.trim()}`;
-  useEffect(() => page.current?.scrollTo(0, 0), [list]);
+  useEffect(() => {
+    // The braces matter: scrollTo returns a promise in Chromium, and React
+    // would take that for something to call when cleaning up.
+    page.current?.scrollTo(0, 0);
+  }, [list]);
 
   return (
     <div className="flex h-full bg-surface-0 text-ink-1">

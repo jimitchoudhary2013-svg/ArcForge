@@ -262,11 +262,8 @@ SIL Open Font License.
 ## Tests
 
 ```powershell
-npm test                                                   # search, sorting, formatting
-cargo test --manifest-path src-tauri\Cargo.toml --test launcher
-
-$env:GAMEDECK_UNIT_TESTS = 1                               # see src-tauri\build.rs
-cargo test --manifest-path src-tauri\Cargo.toml --lib
+npm test                                   # search, sorting, formatting
+cargo test --manifest-path src-tauri\Cargo.toml
 ```
 
 `src-tauri/tests/launcher.rs` starts, follows and force-quits real processes. The

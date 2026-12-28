@@ -18,7 +18,8 @@ export async function until(what, ask, seconds = 30) {
     }
     await sleep(300);
   }
-  throw new Error(`waited ${seconds} s for ${what}; last answer: ${JSON.stringify(last) ?? last}`);
+  const seen = last instanceof Error ? `${last.message} ${last.cause?.code ?? ""}` : JSON.stringify(last);
+  throw new Error(`waited ${seconds} s for ${what}; last answer: ${seen}`);
 }
 
 /** Finds what a person would point at: something visible with this name. */
@@ -49,6 +50,9 @@ export class Window {
     const window = new Window(socket);
     await window.send("Runtime.enable");
     await window.send("Page.enable");
+    await until("the first page", () =>
+      window.run('Boolean(window.__TAURI_INTERNALS__) && document.body.innerText.includes("GameDeck")'),
+    );
     return window;
   }
 
