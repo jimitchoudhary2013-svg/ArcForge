@@ -10,27 +10,17 @@ import type {
   RunningGame,
 } from "../lib/types";
 
-export interface LibraryState {
-  games: GameView[];
-  running: Record<number, RunningGame>;
-  loading: boolean;
-  error: string | null;
-  notice: string | null;
-  dismissError: () => void;
-  dismissNotice: () => void;
-  refresh: () => Promise<void>;
-  launch: (gameId: number) => Promise<void>;
-  forceQuit: (gameId: number) => Promise<void>;
-  addGame: (game: NewGame) => Promise<GameView | null>;
-  updateGame: (gameId: number, patch: GameUpdate) => Promise<void>;
-  deleteGame: (gameId: number) => Promise<void>;
-  openFolder: (gameId: number) => Promise<void>;
-}
+type Status = "loading" | "ready" | "failed";
 
-export function useLibrary(): LibraryState {
+/**
+ * Library state plus every action on it. Actions report failure by returning
+ * false and setting `error`, so a dialog can stay open with its contents intact.
+ */
+export function useLibrary() {
   const [games, setGames] = useState<GameView[]>([]);
   const [running, setRunning] = useState<Record<number, RunningGame>>({});
-  const [loading, setLoading] = useState(true);
+  const [starting, setStarting] = useState<ReadonlySet<number>>(new Set());
+  const [status, setStatus] = useState<Status>("loading");
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -51,12 +41,17 @@ export function useLibrary(): LibraryState {
       ]);
       if (!mounted.current) return;
       setGames(library);
-      setRunning(Object.fromEntries(active.map((r) => [r.gameId, r])));
-      setError(null);
+      setRunning(
+        Object.fromEntries(
+          active.filter((r) => !r.waiting).map((r) => [r.gameId, r]),
+        ),
+      );
+      setStatus("ready");
     } catch (err) {
-      if (mounted.current) setError(errorMessage(err));
-    } finally {
-      if (mounted.current) setLoading(false);
+      if (!mounted.current) return;
+      setError(errorMessage(err));
+      // Keep showing a library that already loaded.
+      setStatus((current) => (current === "ready" ? current : "failed"));
     }
   }, []);
 
@@ -72,16 +67,21 @@ export function useLibrary(): LibraryState {
 
   // Backend events keep the UI honest even when a game exits on its own.
   useEffect(() => {
+    const track = (game: RunningGame) =>
+      setRunning((current) => {
+        const next = { ...current, [game.gameId]: game };
+        if (game.waiting) delete next[game.gameId];
+        return next;
+      });
+
     const unlisteners = [
-      listen<RunningGame>("game-launched", (event) => {
-        setRunning((current) => ({ ...current, [event.payload.gameId]: event.payload }));
-      }),
-      listen<RunningGame>("game-updated", (event) => {
-        setRunning((current) => ({ ...current, [event.payload.gameId]: event.payload }));
-      }),
+      listen<RunningGame>("game-launched", (event) => track(event.payload)),
+      listen<RunningGame>("game-updated", (event) => track(event.payload)),
       listen<GameExited>("game-exited", async (event) => {
-        const { gameId } = event.payload;
+        const { gameId, sessionId } = event.payload;
         setRunning((current) => {
+          // A session that ended because the game was started again.
+          if (current[gameId] && current[gameId].sessionId !== sessionId) return current;
           const next = { ...current };
           delete next[gameId];
           return next;
@@ -100,81 +100,92 @@ export function useLibrary(): LibraryState {
     };
   }, [refresh, replaceGame]);
 
-  const launch = useCallback(async (gameId: number) => {
+  const attempt = useCallback(async (action: () => Promise<void>): Promise<boolean> => {
     try {
-      const started = await api.launchGame(gameId);
-      setRunning((current) => ({ ...current, [gameId]: started }));
+      await action();
       setError(null);
+      return true;
     } catch (err) {
       setError(errorMessage(err));
+      return false;
     }
   }, []);
 
-  const forceQuit = useCallback(async (gameId: number) => {
-    try {
-      await api.forceQuit(gameId);
-    } catch (err) {
-      setError(errorMessage(err));
-    }
-  }, []);
-
-  const addGame = useCallback(async (game: NewGame) => {
-    try {
-      const created = await api.addGame(game);
-      setGames((current) =>
-        [...current, created].sort((a, b) => a.sortTitle.localeCompare(b.sortTitle)),
-      );
-      setNotice(`${created.title} added to the library.`);
-      return created;
-    } catch (err) {
-      setError(errorMessage(err));
-      return null;
-    }
-  }, []);
-
-  const updateGame = useCallback(
-    async (gameId: number, patch: GameUpdate) => {
-      try {
-        const updated = await api.updateGame(gameId, patch);
-        replaceGame(updated);
-        setError(null);
-      } catch (err) {
-        setError(errorMessage(err));
-      }
+  const launch = useCallback(
+    async (gameId: number) => {
+      setStarting((current) => new Set(current).add(gameId));
+      await attempt(async () => {
+        const started = await api.launchGame(gameId);
+        setRunning((current) => ({ ...current, [gameId]: started }));
+      });
+      setStarting((current) => {
+        const next = new Set(current);
+        next.delete(gameId);
+        return next;
+      });
     },
-    [replaceGame],
+    [attempt],
   );
 
-  const deleteGame = useCallback(async (gameId: number) => {
-    try {
-      await api.deleteGame(gameId);
-      setGames((current) => current.filter((game) => game.id !== gameId));
-    } catch (err) {
-      setError(errorMessage(err));
-    }
-  }, []);
+  const addGame = useCallback(
+    (game: NewGame) =>
+      attempt(async () => {
+        const created = await api.addGame(game);
+        setGames((current) => [...current, created]);
+        setNotice(`${created.title} added to your library.`);
+      }),
+    [attempt],
+  );
 
-  const openFolder = useCallback(async (gameId: number) => {
-    try {
-      await api.openInstallFolder(gameId);
-    } catch (err) {
-      setError(errorMessage(err));
-    }
-  }, []);
+  const updateGame = useCallback(
+    (gameId: number, patch: GameUpdate) =>
+      attempt(async () => replaceGame(await api.updateGame(gameId, patch))),
+    [attempt, replaceGame],
+  );
+
+  const setExecutable = useCallback(
+    (gameId: number, exePath: string) =>
+      attempt(async () => replaceGame(await api.setExecutable(gameId, exePath))),
+    [attempt, replaceGame],
+  );
+
+  const deleteGame = useCallback(
+    (gameId: number) =>
+      attempt(async () => {
+        await api.deleteGame(gameId);
+        setGames((current) => current.filter((game) => game.id !== gameId));
+      }),
+    [attempt],
+  );
+
+  const forceQuit = useCallback(
+    (gameId: number) => attempt(() => api.forceQuit(gameId)),
+    [attempt],
+  );
+
+  const openFolder = useCallback(
+    (gameId: number) => attempt(() => api.openInstallFolder(gameId)),
+    [attempt],
+  );
+
+  const dismissError = useCallback(() => setError(null), []);
+  const dismissNotice = useCallback(() => setNotice(null), []);
 
   return {
     games,
     running,
-    loading,
+    starting,
+    status,
     error,
     notice,
-    dismissError: () => setError(null),
-    dismissNotice: () => setNotice(null),
+    dismissError,
+    dismissNotice,
     refresh,
     launch,
     forceQuit,
     addGame,
     updateGame,
+    setExecutable,
     deleteGame,
     openFolder,
   };

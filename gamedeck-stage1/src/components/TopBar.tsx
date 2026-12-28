@@ -19,6 +19,9 @@ interface TopBarProps {
   theme: ThemePreference;
   onThemeChange: (value: ThemePreference) => void;
   gameCount: number;
+  hiddenCount: number;
+  showingHidden: boolean;
+  onToggleHidden: () => void;
   onAddGame: () => void;
 }
 
@@ -30,6 +33,9 @@ export function TopBar({
   theme,
   onThemeChange,
   gameCount,
+  hiddenCount,
+  showingHidden,
+  onToggleHidden,
   onAddGame,
 }: TopBarProps) {
   const search = useRef<HTMLInputElement>(null);
@@ -54,15 +60,28 @@ export function TopBar({
   return (
     <header className="flex flex-wrap items-center gap-3 border-b border-line bg-surface-1/80 px-5 py-3 backdrop-blur">
       <div className="flex items-center gap-2 text-accent">
-        <ControllerIcon className="h-6 w-6" />
+        <ControllerIcon className="text-2xl" />
         <span className="text-[15px] font-semibold tracking-tight text-ink-1">
           GameDeck
         </span>
       </div>
 
-      <span className="hidden text-xs text-ink-3 sm:inline">
+      <span className="hidden text-xs text-ink-2 sm:inline">
         {gameCount} {gameCount === 1 ? "game" : "games"}
       </span>
+
+      {(hiddenCount > 0 || showingHidden) && (
+        <button
+          type="button"
+          aria-pressed={showingHidden}
+          onClick={onToggleHidden}
+          className={`focusable rounded-lg border border-line px-2.5 py-1 text-xs transition hover:text-ink-1 ${
+            showingHidden ? "bg-surface-3 text-ink-1" : "text-ink-2"
+          }`}
+        >
+          {showingHidden ? "Back to library" : `Hidden (${hiddenCount})`}
+        </button>
+      )}
 
       <div className="relative ml-auto min-w-[180px] flex-1 sm:max-w-sm">
         <SearchIcon className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-3" />
@@ -83,7 +102,7 @@ export function TopBar({
         id="sort"
         value={sort}
         onChange={(event) => onSortChange(event.target.value as SortKey)}
-        className="focusable rounded-lg border border-line bg-surface-0 px-2.5 py-2 text-sm text-ink-1"
+        className="focusable select rounded-lg border border-line bg-surface-0 px-2.5 py-2 text-sm text-ink-1"
       >
         <option value="title">Name</option>
         <option value="lastPlayed">Last played</option>
@@ -124,7 +143,7 @@ export function TopBar({
       <button
         type="button"
         onClick={onAddGame}
-        className="focusable inline-flex items-center gap-1.5 rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-white transition hover:brightness-110"
+        className="focusable inline-flex items-center gap-1.5 rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-on-accent transition hover:brightness-110"
       >
         <PlusIcon /> Add game
       </button>

@@ -1,9 +1,8 @@
-/** "12 h 34 m", "48 m", "Never played" — never a bare seconds count. */
+/** "12 h 34 m", "48 m", "Under a minute" */
 export function formatPlaytime(seconds: number): string {
-  if (seconds <= 0) return "Never played";
   if (seconds < 60) return "Under a minute";
   const hours = Math.floor(seconds / 3600);
-  const minutes = Math.round((seconds % 3600) / 60);
+  const minutes = Math.floor((seconds % 3600) / 60);
   if (hours === 0) return `${minutes} m`;
   if (minutes === 0) return `${hours} h`;
   return `${hours} h ${minutes} m`;
@@ -19,13 +18,16 @@ export function formatElapsed(seconds: number): string {
   return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
 }
 
-export function formatLastPlayed(unixSeconds: number | null): string {
-  if (!unixSeconds) return "Never played";
+/** Counts calendar days, so a game played last night was played "Yesterday". */
+export function formatLastPlayed(unixSeconds: number, now = new Date()): string {
   const then = new Date(unixSeconds * 1000);
-  const days = Math.floor((Date.now() - then.getTime()) / 86_400_000);
+  const midnight = (date: Date) =>
+    Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
+  const days = Math.round((midnight(now) - midnight(then)) / 86_400_000);
   if (days <= 0) return "Today";
   if (days === 1) return "Yesterday";
   if (days < 7) return `${days} days ago`;
+  if (days < 14) return "Last week";
   if (days < 30) return `${Math.floor(days / 7)} weeks ago`;
   return then.toLocaleDateString(undefined, {
     year: "numeric",

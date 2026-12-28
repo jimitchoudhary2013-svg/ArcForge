@@ -1,3 +1,4 @@
+use crate::launcher::LaunchError;
 use serde::ser::SerializeStruct;
 use serde::{Serialize, Serializer};
 
@@ -30,9 +31,8 @@ pub enum AppError {
     #[error("{title} can't start: the file {path} no longer exists. The game may have been uninstalled or moved.")]
     MissingExe { title: String, path: String },
 
-    /// Permission problem reaching a path.
-    #[error("Access to {path} was denied. Try running GameDeck as administrator, or remove that folder from your scan list.")]
-    PermissionDenied { path: String },
+    #[error(transparent)]
+    Launch(#[from] LaunchError),
 
     #[error("No game with id {0} is in the library.")]
     UnknownGame(i64),
@@ -56,7 +56,9 @@ impl AppError {
             AppError::Tauri(_) => "tauri",
             AppError::User(_) => "user",
             AppError::MissingExe { .. } => "missing_exe",
-            AppError::PermissionDenied { .. } => "permission_denied",
+            AppError::Launch(LaunchError::Missing(_)) => "missing_exe",
+            AppError::Launch(LaunchError::AccessDenied(_)) => "permission_denied",
+            AppError::Launch(_) => "launch",
             AppError::UnknownGame(_) => "unknown_game",
             AppError::AlreadyRunning { .. } => "already_running",
         }

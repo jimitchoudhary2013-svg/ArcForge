@@ -1,18 +1,13 @@
 import { useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import type { NewGame } from "../lib/types";
-import {
-  Dialog,
-  Field,
-  ghostButton,
-  inputClass,
-  primaryButton,
-} from "./Dialog";
+import { Dialog, Field, ghostButton, inputClass, primaryButton } from "./Dialog";
 import { FolderIcon } from "./Icons";
 
 interface AddGameDialogProps {
   onClose: () => void;
-  onSubmit: (game: NewGame) => Promise<unknown>;
+  /** Resolves false when the game could not be added. */
+  onSubmit: (game: NewGame) => Promise<boolean>;
 }
 
 export function AddGameDialog({ onClose, onSubmit }: AddGameDialogProps) {
@@ -28,7 +23,7 @@ export function AddGameDialog({ onClose, onSubmit }: AddGameDialogProps) {
       multiple: false,
       directory: false,
       title: "Choose the game's executable",
-      filters: [{ name: "Programs", extensions: ["exe", "bat", "cmd", "lnk"] }],
+      filters: [{ name: "Programs", extensions: ["exe", "bat", "cmd"] }],
     });
     if (typeof picked === "string") setExePath(picked);
   };
@@ -47,15 +42,15 @@ export function AddGameDialog({ onClose, onSubmit }: AddGameDialogProps) {
     if (workingDir.trim()) payload.workingDir = workingDir.trim();
     if (runAsAdmin) payload.runAsAdmin = true;
 
-    const created = await onSubmit(payload);
+    const added = await onSubmit(payload);
     setBusy(false);
-    if (created) onClose();
+    if (added) onClose();
   };
 
   return (
     <Dialog
       title="Add a game"
-      description="Point GameDeck at the executable you would normally double-click."
+      description="Choose the .exe file you normally open to play it."
       onClose={onClose}
       footer={
         <>
@@ -63,9 +58,9 @@ export function AddGameDialog({ onClose, onSubmit }: AddGameDialogProps) {
             Cancel
           </button>
           <button
-            type="button"
+            type="submit"
+            form="add-game"
             className={primaryButton}
-            onClick={() => void submit()}
             disabled={!exePath || busy}
           >
             {busy ? "Adding…" : "Add to library"}
@@ -73,82 +68,90 @@ export function AddGameDialog({ onClose, onSubmit }: AddGameDialogProps) {
         </>
       }
     >
-      <Field label="Executable" hint="Required. The .exe that starts the game.">
-        <div className="flex gap-2">
+      <form
+        id="add-game"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void submit();
+        }}
+      >
+        <Field label="Game file">
+          <div className="flex gap-2">
+            <input
+              value={exePath}
+              onChange={(event) => setExePath(event.target.value)}
+              placeholder="D:\Games\Hades\Hades.exe"
+              className={inputClass}
+            />
+            <button
+              type="button"
+              onClick={() => void pickExe()}
+              className={`${ghostButton} shrink-0`}
+            >
+              <FolderIcon /> Browse
+            </button>
+          </div>
+        </Field>
+
+        <Field label="Title" hint="Leave blank and GameDeck names it for you.">
           <input
-            value={exePath}
-            onChange={(event) => setExePath(event.target.value)}
-            placeholder="D:\Games\Hades\Hades.exe"
+            value={title}
+            onChange={(event) => setTitle(event.target.value)}
             className={inputClass}
           />
-          <button
-            type="button"
-            onClick={() => void pickExe()}
-            className={`${ghostButton} shrink-0`}
+        </Field>
+
+        <details className="group">
+          <summary className="focusable mb-4 w-fit cursor-pointer rounded-md text-sm font-medium text-ink-2 hover:text-ink-1">
+            Advanced options
+          </summary>
+          <Field
+            label="Launch arguments"
+            hint={'Passed to the game. Quote values with spaces: --mod "My Mod"'}
           >
-            <FolderIcon /> Browse
-          </button>
-        </div>
-      </Field>
+            <input
+              value={launchArgs}
+              onChange={(event) => setLaunchArgs(event.target.value)}
+              placeholder="-windowed -novid"
+              className={inputClass}
+            />
+          </Field>
 
-      <Field label="Title" hint="Leave blank to use the name of the file or its folder.">
-        <input
-          value={title}
-          onChange={(event) => setTitle(event.target.value)}
-          placeholder="Guessed from the path"
-          className={inputClass}
-        />
-      </Field>
+          <Field label="Working directory" hint="Only needed if the game asks for it.">
+            <div className="flex gap-2">
+              <input
+                value={workingDir}
+                onChange={(event) => setWorkingDir(event.target.value)}
+                placeholder="Same folder as the game"
+                className={inputClass}
+              />
+              <button
+                type="button"
+                onClick={() => void pickWorkingDir()}
+                className={`${ghostButton} shrink-0`}
+              >
+                <FolderIcon /> Browse
+              </button>
+            </div>
+          </Field>
 
-      <Field
-        label="Launch arguments"
-        hint={'Passed to the game. Quote values with spaces: --mod "My Mod"'}
-      >
-        <input
-          value={launchArgs}
-          onChange={(event) => setLaunchArgs(event.target.value)}
-          placeholder="-windowed -novid"
-          className={inputClass}
-        />
-      </Field>
-
-      <Field
-        label="Working directory"
-        hint="Defaults to the folder the executable lives in."
-      >
-        <div className="flex gap-2">
-          <input
-            value={workingDir}
-            onChange={(event) => setWorkingDir(event.target.value)}
-            placeholder="Same folder as the executable"
-            className={inputClass}
-          />
-          <button
-            type="button"
-            onClick={() => void pickWorkingDir()}
-            className={`${ghostButton} shrink-0`}
-          >
-            <FolderIcon /> Browse
-          </button>
-        </div>
-      </Field>
-
-      <label className="flex items-start gap-2.5 text-sm text-ink-1">
-        <input
-          type="checkbox"
-          checked={runAsAdmin}
-          onChange={(event) => setRunAsAdmin(event.target.checked)}
-          className="focusable mt-0.5 h-4 w-4 accent-[var(--color-accent)]"
-        />
-        <span>
-          Run as administrator
-          <span className="mt-0.5 block text-xs text-ink-3">
-            Shows a UAC prompt on every launch. Playtime for elevated games is
-            tracked by watching the install folder instead of the process tree,
-            so it can be a little less precise.
-          </span>
-        </span>
-      </label>
+          <label className="flex items-start gap-2.5 text-sm text-ink-1">
+            <input
+              type="checkbox"
+              checked={runAsAdmin}
+              onChange={(event) => setRunAsAdmin(event.target.checked)}
+              className="focusable mt-0.5 h-4 w-4 accent-[var(--color-accent)]"
+            />
+            <span>
+              Run as administrator
+              <span className="mt-0.5 block text-xs text-ink-2">
+                Windows will ask for permission every time you start or force quit this
+                game. Only turn it on if the game needs it.
+              </span>
+            </span>
+          </label>
+        </details>
+      </form>
     </Dialog>
   );
 }

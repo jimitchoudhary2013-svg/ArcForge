@@ -1,272 +1,229 @@
-//! Windows process-group tracking built on Job Objects.
+//! Windows process tracking.
 //!
-//! The game is spawned and immediately assigned to a job; every process it
-//! starts inherits the job, so "is the game still running?" becomes "does the
-//! job still contain processes?". That survives the usual launcher-handoff case
-//! where a game's bootstrapper exits and leaves a child behind.
+//! A game is placed in a Job Object as it starts, and everything it launches
+//! joins the same job, so "is the game still running?" becomes "is the job
+//! empty?". That survives launchers that exit and leave the real game behind.
 //!
-//! Two gaps remain, both covered by `scan::DirScanner`:
-//!   * a storefront that was *already running* starts the game for us, so the
-//!     real process never belongs to our job;
-//!   * an elevated launch, which cannot be assigned to our job at all.
-//!
-//! The job is deliberately created without `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`
-//! so that quitting GameDeck never kills a game that is still being played.
+//! The job deliberately does not use `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`:
+//! quitting GameDeck must never close a game someone is playing.
 
-use super::scan::DirScanner;
-use super::{decide, join_args, DirectExit, GroupStatus, HandoffConfig, ProcessGroup, SpawnRequest};
-use crate::error::{AppError, AppResult};
-use std::ffi::OsStr;
-use std::os::windows::ffi::OsStrExt;
+use super::{join_args, LaunchError, ProcessGroup, SpawnRequest};
 use std::os::windows::io::AsRawHandle;
+use std::path::Path;
 use std::process::{Child, Command};
-use std::time::Instant;
-use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, WAIT_OBJECT_0};
+use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, WAIT_TIMEOUT};
 use windows_sys::Win32::System::JobObjects::{
     AssignProcessToJobObject, CreateJobObjectW, JobObjectBasicAccountingInformation,
     QueryInformationJobObject, TerminateJobObject, JOBOBJECT_BASIC_ACCOUNTING_INFORMATION,
 };
-use windows_sys::Win32::System::Threading::{GetExitCodeProcess, WaitForSingleObject};
+use windows_sys::Win32::System::Threading::{
+    GetExitCodeProcess, GetProcessId, TerminateProcess, WaitForSingleObject,
+};
 use windows_sys::Win32::UI::Shell::{ShellExecuteExW, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW};
-use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+use windows_sys::Win32::UI::WindowsAndMessaging::{SW_HIDE, SW_SHOWNORMAL};
 
-/// A handle we own and must close. Raw handles are process-wide and safe to use
-/// from any thread, which `HANDLE` being a raw pointer does not express.
+const ERROR_ELEVATION_REQUIRED: i32 = 740;
+const ERROR_CANCELLED: i32 = 1223;
+
 struct OwnedHandle(HANDLE);
 
+// SAFETY: kernel handles are valid from any thread of the process.
 unsafe impl Send for OwnedHandle {}
 
 impl Drop for OwnedHandle {
     fn drop(&mut self) {
-        if !self.0.is_null() {
-            unsafe { CloseHandle(self.0) };
-        }
+        // SAFETY: we own the handle and close it exactly once.
+        unsafe { CloseHandle(self.0) };
     }
 }
 
-fn wide(value: &str) -> Vec<u16> {
-    OsStr::new(value)
-        .encode_wide()
-        .chain(std::iter::once(0))
-        .collect()
-}
-
-pub fn spawn(request: &SpawnRequest) -> AppResult<Box<dyn ProcessGroup>> {
+pub(super) fn spawn(request: &SpawnRequest) -> Result<Box<dyn ProcessGroup>, LaunchError> {
     if request.elevated {
-        spawn_elevated(request)
-    } else {
-        spawn_in_job(request)
+        return spawn_elevated(request);
     }
-}
 
-fn spawn_in_job(request: &SpawnRequest) -> AppResult<Box<dyn ProcessGroup>> {
-    // SAFETY: a null name creates an unnamed job owned solely by us.
+    // SAFETY: null arguments create an unnamed job with default security.
     let job = unsafe { CreateJobObjectW(std::ptr::null(), std::ptr::null()) };
-    if job.is_null() {
-        return Err(AppError::user(
-            "Windows refused to create a process group for this launch, so playtime could not be \
-             tracked. The game was not started.",
-        ));
-    }
-    let job = OwnedHandle(job);
+    let job = (!job.is_null()).then(|| OwnedHandle(job));
 
-    let child = Command::new(&request.exe)
+    let child = match Command::new(&request.exe)
         .args(&request.args)
         .current_dir(&request.working_dir)
         .spawn()
-        .map_err(|err| map_spawn_error(err, request))?;
+    {
+        Ok(child) => child,
+        // The game insists on administrator rights. Double-clicking it would
+        // show the Windows prompt, so do the same.
+        Err(err) if err.raw_os_error() == Some(ERROR_ELEVATION_REQUIRED) => {
+            return spawn_elevated(request);
+        }
+        Err(err) => return Err(LaunchError::from_io(err, request)),
+    };
 
-    // There is a sub-millisecond window between spawn and assignment in which a
-    // child could escape the job. Games do not start helpers that fast, and the
-    // install-folder scanner covers the case if one ever does.
-    let assigned =
-        unsafe { AssignProcessToJobObject(job.0, child.as_raw_handle() as HANDLE) };
+    // If this fails we still have the child itself and the folder scan.
+    let job = job.filter(|job| {
+        // SAFETY: both handles are open for the duration of the call.
+        unsafe { AssignProcessToJobObject(job.0, child.as_raw_handle() as HANDLE) != 0 }
+    });
 
     Ok(Box::new(JobGroup {
         job,
-        job_usable: assigned != 0,
-        child: Some(child),
-        started: Instant::now(),
-        direct_exit: None,
-        scanner: DirScanner::new(request.install_dir.clone()),
-        config: HandoffConfig::default(),
+        child,
+        exit: None,
     }))
 }
 
-fn map_spawn_error(err: std::io::Error, request: &SpawnRequest) -> AppError {
-    let path = request.exe.display().to_string();
-    match err.kind() {
-        std::io::ErrorKind::NotFound => AppError::MissingExe {
-            title: request
-                .exe
-                .file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_else(|| "This game".to_string()),
-            path,
-        },
-        std::io::ErrorKind::PermissionDenied => AppError::PermissionDenied { path },
-        _ => AppError::user(format!("{path} could not be started: {err}")),
-    }
-}
-
 struct JobGroup {
-    job: OwnedHandle,
-    /// False when assignment failed; we then rely on the child handle and the
-    /// folder scan alone rather than trusting an empty job.
-    job_usable: bool,
-    child: Option<Child>,
-    started: Instant,
-    direct_exit: Option<(Instant, Option<i64>)>,
-    scanner: DirScanner,
-    config: HandoffConfig,
+    job: Option<OwnedHandle>,
+    child: Child,
+    exit: Option<std::process::ExitStatus>,
 }
 
 impl JobGroup {
-    fn active_processes(&self) -> u32 {
-        if !self.job_usable {
-            return 0;
-        }
+    fn job_has_processes(&self) -> bool {
+        let Some(job) = self.job.as_ref() else {
+            return false;
+        };
         let mut info = JOBOBJECT_BASIC_ACCOUNTING_INFORMATION::default();
-        let mut returned: u32 = 0;
-        // SAFETY: `info` matches the size and class passed in.
+        // SAFETY: the buffer matches the requested information class and size.
         let ok = unsafe {
             QueryInformationJobObject(
-                self.job.0,
+                job.0,
                 JobObjectBasicAccountingInformation,
                 (&mut info as *mut JOBOBJECT_BASIC_ACCOUNTING_INFORMATION).cast(),
                 std::mem::size_of::<JOBOBJECT_BASIC_ACCOUNTING_INFORMATION>() as u32,
-                &mut returned,
+                std::ptr::null_mut(),
             )
         };
-        if ok == 0 {
-            0
-        } else {
-            info.ActiveProcesses
-        }
+        ok != 0 && info.ActiveProcesses > 0
     }
 }
 
 impl ProcessGroup for JobGroup {
-    fn poll(&mut self) -> GroupStatus {
-        if let Some(child) = self.child.as_mut() {
-            if let Ok(Some(status)) = child.try_wait() {
-                self.direct_exit = Some((Instant::now(), status.code().map(i64::from)));
-                self.child = None;
-            }
+    fn is_alive(&mut self) -> bool {
+        if self.exit.is_none() {
+            self.exit = self.child.try_wait().ok().flatten();
         }
-
-        let job_active = self.active_processes() > 0;
-
-        // Only pay for a full process enumeration once the cheap signal is out.
-        let fallback_active = if !job_active && self.direct_exit.is_some() {
-            !self.scanner.live_pids().is_empty()
-        } else {
-            false
-        };
-
-        let direct = self.direct_exit.map(|(at, code)| DirectExit {
-            ran_for: at.saturating_duration_since(self.started),
-            since: at.elapsed(),
-            exit_code: code,
-        });
-
-        decide(job_active, fallback_active, direct, &self.config)
+        self.exit.is_none() || self.job_has_processes()
     }
 
-    fn kill(&mut self) {
-        if self.job_usable {
-            // SAFETY: terminating our own job; exit code 1 marks it as killed.
-            unsafe { TerminateJobObject(self.job.0, 1) };
+    fn starter_exited(&self) -> bool {
+        self.exit.is_some()
+    }
+
+    fn exit_code(&self) -> Option<i64> {
+        self.exit.and_then(|status| status.code()).map(i64::from)
+    }
+
+    fn kill(&mut self) -> Result<(), LaunchError> {
+        if let Some(job) = self.job.as_ref() {
+            // SAFETY: this job only ever contains the game and its children.
+            unsafe { TerminateJobObject(job.0, 1) };
         }
-        if let Some(child) = self.child.as_mut() {
-            let _ = child.kill();
-        }
-        // Anything that escaped the job (storefront handoff) dies here.
-        self.scanner.kill_tracked();
+        let _ = self.child.kill();
+        Ok(())
     }
 }
 
 // ------------------------------------------------------------- elevated
 
-/// Elevated children cannot be assigned to our job (we are the lower-integrity
-/// process), so tracking falls back to the process handle plus the folder scan.
-fn spawn_elevated(request: &SpawnRequest) -> AppResult<Box<dyn ProcessGroup>> {
-    let verb = wide("runas");
-    let file = wide(&request.exe.to_string_lossy());
-    let params = wide(&join_args(&request.args));
-    let dir = wide(&request.working_dir.to_string_lossy());
-
-    let mut info: SHELLEXECUTEINFOW = unsafe { std::mem::zeroed() };
-    info.cbSize = std::mem::size_of::<SHELLEXECUTEINFOW>() as u32;
-    info.fMask = SEE_MASK_NOCLOSEPROCESS;
-    info.lpVerb = verb.as_ptr();
-    info.lpFile = file.as_ptr();
-    info.lpParameters = if request.args.is_empty() {
-        std::ptr::null()
-    } else {
-        params.as_ptr()
-    };
-    info.lpDirectory = dir.as_ptr();
-    info.nShow = SW_SHOWNORMAL;
-
-    // SAFETY: every pointer above outlives this call.
-    let ok = unsafe { ShellExecuteExW(&mut info) };
-    if ok == 0 || info.hProcess.is_null() {
-        return Err(AppError::user(format!(
-            "{} could not be started as administrator. The User Account Control prompt may have \
-             been dismissed.",
-            request.exe.display()
-        )));
-    }
+/// An elevated program cannot join our job, so we follow its process handle.
+fn spawn_elevated(request: &SpawnRequest) -> Result<Box<dyn ProcessGroup>, LaunchError> {
+    let path = request.exe.display().to_string();
+    let process = run_as_admin(
+        &request.exe.to_string_lossy(),
+        &join_args(&request.args),
+        Some(&request.working_dir),
+        SW_SHOWNORMAL,
+    )
+    .map_err(|err| match err.raw_os_error() {
+        Some(ERROR_CANCELLED) => LaunchError::ElevationDeclined(path),
+        _ => LaunchError::from_io(err, request),
+    })?;
 
     Ok(Box::new(ElevatedGroup {
-        process: OwnedHandle(info.hProcess),
-        started: Instant::now(),
-        direct_exit: None,
-        scanner: DirScanner::new(request.install_dir.clone()),
-        config: HandoffConfig::default(),
+        process,
+        exited: false,
     }))
 }
 
 struct ElevatedGroup {
     process: OwnedHandle,
-    started: Instant,
-    direct_exit: Option<(Instant, Option<i64>)>,
-    scanner: DirScanner,
-    config: HandoffConfig,
+    exited: bool,
 }
 
 impl ProcessGroup for ElevatedGroup {
-    fn poll(&mut self) -> GroupStatus {
-        if self.direct_exit.is_none() {
-            // SAFETY: we own this handle for the lifetime of the struct.
-            let signalled = unsafe { WaitForSingleObject(self.process.0, 0) } == WAIT_OBJECT_0;
-            if signalled {
-                let mut code: u32 = 0;
-                let got = unsafe { GetExitCodeProcess(self.process.0, &mut code) };
-                self.direct_exit = Some((
-                    Instant::now(),
-                    if got != 0 { Some(code as i64) } else { None },
-                ));
-            }
+    fn is_alive(&mut self) -> bool {
+        // SAFETY: the handle is open; a zero timeout never blocks.
+        self.exited =
+            self.exited || unsafe { WaitForSingleObject(self.process.0, 0) } != WAIT_TIMEOUT;
+        !self.exited
+    }
+
+    fn starter_exited(&self) -> bool {
+        self.exited
+    }
+
+    fn exit_code(&self) -> Option<i64> {
+        let mut code = 0u32;
+        // SAFETY: the handle is open and `code` is writable.
+        let ok = unsafe { GetExitCodeProcess(self.process.0, &mut code) };
+        (self.exited && ok != 0).then_some(i64::from(code as i32))
+    }
+
+    fn kill(&mut self) -> Result<(), LaunchError> {
+        if !self.is_alive() {
+            return Ok(());
         }
-
-        let fallback_active = if self.direct_exit.is_some() {
-            !self.scanner.live_pids().is_empty()
-        } else {
-            false
-        };
-
-        let direct = self.direct_exit.map(|(at, code)| DirectExit {
-            ran_for: at.saturating_duration_since(self.started),
-            since: at.elapsed(),
-            exit_code: code,
-        });
-
-        decide(false, fallback_active, direct, &self.config)
+        // SAFETY: the handle is open.
+        if unsafe { TerminateProcess(self.process.0, 1) } != 0 {
+            return Ok(());
+        }
+        // Expected unless GameDeck is elevated too: ask Windows for permission.
+        // SAFETY: the handle is open.
+        let pid = unsafe { GetProcessId(self.process.0) };
+        let taskkill = std::env::var("SystemRoot")
+            .map(|root| format!(r"{root}\System32\taskkill.exe"))
+            .unwrap_or_else(|_| r"C:\Windows\System32\taskkill.exe".to_string());
+        run_as_admin(&taskkill, &format!("/PID {pid} /T /F"), None, SW_HIDE)
+            .map(|_| ())
+            .map_err(|_| LaunchError::StopNotPermitted)
     }
+}
 
-    fn kill(&mut self) {
-        self.scanner.kill_tracked();
+fn run_as_admin(
+    file: &str,
+    parameters: &str,
+    directory: Option<&Path>,
+    show: i32,
+) -> std::io::Result<OwnedHandle> {
+    let verb = wide("runas");
+    let file = wide(file);
+    let parameters = wide(parameters);
+    let directory = directory.map(|dir| wide(&dir.to_string_lossy()));
+
+    // SAFETY: an all-zero SHELLEXECUTEINFOW is a valid empty value.
+    let mut info: SHELLEXECUTEINFOW = unsafe { std::mem::zeroed() };
+    info.cbSize = std::mem::size_of::<SHELLEXECUTEINFOW>() as u32;
+    info.fMask = SEE_MASK_NOCLOSEPROCESS;
+    info.lpVerb = verb.as_ptr();
+    info.lpFile = file.as_ptr();
+    info.lpParameters = parameters.as_ptr();
+    info.lpDirectory = directory
+        .as_ref()
+        .map_or(std::ptr::null(), |dir| dir.as_ptr());
+    info.nShow = show;
+
+    // SAFETY: every string outlives the call.
+    if unsafe { ShellExecuteExW(&mut info) } == 0 {
+        return Err(std::io::Error::last_os_error());
     }
+    if info.hProcess.is_null() {
+        return Err(std::io::Error::other("Windows did not report a process"));
+    }
+    Ok(OwnedHandle(info.hProcess))
+}
+
+fn wide(value: &str) -> Vec<u16> {
+    value.encode_utf16().chain(std::iter::once(0)).collect()
 }

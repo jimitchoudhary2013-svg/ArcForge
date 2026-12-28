@@ -124,9 +124,9 @@ pub struct RunningGame {
     pub session_id: i64,
     pub started_at: i64,
     pub exe_path: String,
-    /// True once the spawned process exited but a tracked child is still alive
-    /// (the launcher-handoff case), which is worth surfacing in the UI.
-    pub handed_off: bool,
+    /// Nothing is running right now, but a launcher may be about to start the
+    /// real game, so the session has not been closed yet.
+    pub waiting: bool,
 }
 
 /// Emitted once a game stops.

@@ -13,6 +13,7 @@ import { PlayIcon, StopIcon, WarningIcon } from "./Icons";
 interface GameCardProps {
   game: GameView;
   running?: RunningGame;
+  starting: boolean;
   onLaunch: (gameId: number) => void;
   onForceQuit: (gameId: number) => void;
   onOpenDetails: (game: GameView) => void;
@@ -21,6 +22,7 @@ interface GameCardProps {
 export function GameCard({
   game,
   running,
+  starting,
   onLaunch,
   onForceQuit,
   onOpenDetails,
@@ -73,8 +75,8 @@ export function GameCard({
         )}
 
         {isRunning && (
-          <span className="absolute right-2 top-2 rounded-md bg-accent px-1.5 py-1 text-[11px] font-semibold text-white">
-            {running?.handedOff ? "Running (handed off)" : "Running"}
+          <span className="absolute right-2 top-2 rounded-md bg-accent px-1.5 py-1 text-[11px] font-semibold text-on-accent">
+            Running
           </span>
         )}
       </button>
@@ -86,45 +88,64 @@ export function GameCard({
         <p className="text-xs text-ink-2">
           {isRunning && running ? (
             <RunningClock startedAt={running.startedAt} />
+          ) : game.lastPlayedAt === null ? (
+            "Never played"
           ) : (
-            <>
-              {formatPlaytime(game.playtimeS)}
-              <span className="text-ink-3"> · {formatLastPlayed(game.lastPlayedAt)}</span>
-            </>
+            `${formatPlaytime(game.playtimeS)} · ${formatLastPlayed(game.lastPlayedAt)}`
           )}
         </p>
       </div>
 
       <div className="px-3 pb-3">
         {isRunning ? (
-          <button
-            type="button"
-            onClick={() => onForceQuit(game.id)}
-            className="focusable w-full rounded-lg border border-line px-3 py-1.5 text-xs font-semibold text-danger transition hover:bg-surface-2"
-          >
-            <span className="inline-flex items-center gap-1.5">
-              <StopIcon /> Force quit
-            </span>
-          </button>
+          <ForceQuitButton onClick={() => onForceQuit(game.id)} />
         ) : (
           <button
             type="button"
             onClick={() => onLaunch(game.id)}
-            disabled={!game.exeExists}
+            disabled={!game.exeExists || starting}
             title={
               game.exeExists
                 ? undefined
-                : "The game's executable is missing. Open details to pick another one."
+                : "The game's file is missing. Click its cover to locate it."
             }
-            className="focusable w-full rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-white transition hover:brightness-110 disabled:cursor-not-allowed disabled:bg-surface-3 disabled:text-ink-3"
+            className="focusable w-full rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-on-accent transition hover:brightness-110 disabled:cursor-not-allowed disabled:bg-surface-3 disabled:text-ink-2"
           >
             <span className="inline-flex items-center gap-1.5">
-              <PlayIcon /> Play
+              <PlayIcon /> {starting ? "Starting…" : "Play"}
             </span>
           </button>
         )}
       </div>
     </div>
+  );
+}
+
+/**
+ * Replaces Play under the pointer, so it ignores clicks for a moment: a double
+ * click on Play must not go on to stop the game it just started.
+ */
+function ForceQuitButton({ onClick }: { onClick: () => void }) {
+  const [armed, setArmed] = useState(false);
+
+  useEffect(() => {
+    const id = window.setTimeout(() => setArmed(true), 1500);
+    return () => window.clearTimeout(id);
+  }, []);
+
+  return (
+    <button
+      type="button"
+      aria-disabled={!armed}
+      onClick={() => armed && onClick()}
+      className={`focusable w-full rounded-lg border border-line px-3 py-1.5 text-xs font-semibold transition ${
+        armed ? "text-danger hover:bg-surface-2" : "cursor-default text-ink-2"
+      }`}
+    >
+      <span className="inline-flex items-center gap-1.5">
+        <StopIcon /> Force quit
+      </span>
+    </button>
   );
 }
 

@@ -14,7 +14,8 @@
   --color-ink-2: #4d586b;
   --color-ink-3: #7a869b;
   --color-line: #d8dfec;
-  --color-accent: #1a7fe0;
+  --color-accent: #1a6fc9;
+  --color-on-accent: #ffffff;
   --color-accent-soft: #d8ebfd;
   --color-danger: #c2322c;
   --color-good: #117a52;
@@ -23,7 +24,12 @@
   --font-sans: "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
 }
 
+:root {
+  color-scheme: light;
+}
+
 .dark {
+  color-scheme: dark;
   --color-surface-0: #0b0e14;
   --color-surface-1: #121722;
   --color-surface-2: #1a2130;
@@ -33,6 +39,7 @@
   --color-ink-3: #68748a;
   --color-line: #232c3b;
   --color-accent: #4cb8f8;
+  --color-on-accent: #06121c;
   --color-accent-soft: #10293d;
   --color-danger: #ff6b63;
   --color-good: #4ad8a0;
@@ -59,6 +66,16 @@ body {
 .focusable[data-focused="true"] {
   outline: 2px solid var(--color-accent);
   outline-offset: 2px;
+}
+
+/* Drawn by us so it matches both themes. */
+.select {
+  appearance: none;
+  padding-right: 2rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%237f8ba0' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.6rem center;
+  background-size: 1rem;
 }
 
 ::-webkit-scrollbar {

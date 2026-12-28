@@ -15,9 +15,10 @@ database.
   settings), created and migrated on first run.
 - **Add game** by hand: pick an `.exe`, optionally set a title, launch
   arguments, working directory and "run as administrator".
-- **Launch locally**: spawns the executable with its arguments and working
-  directory, shows a live elapsed timer, and offers **Force quit**.
-- **Playtime that is actually correct** — see *Process tracking* below.
+- **Launch locally**: starts the game with its arguments and working directory,
+  shows a live timer, and offers **Force quit**.
+- **Keeps counting** if you close GameDeck while you are still playing.
+- **Playtime that is actually correct** — see *Following a game* below.
 - Per-game detail panel: edit title, arguments, working directory, tags,
   pre-launch and post-exit commands, hidden flag, and switch which executable
   is the launch target.
@@ -100,7 +101,7 @@ itself when it finishes. Later starts take seconds.
 pnpm tauri build
 ```
 
-This writes `GameDeck_0.1.0_x64-setup.exe` to
+This writes `GameDeck_0.1.1_x64-setup.exe` to
 `src-tauri\target\release\bundle\nsis\`. It installs per-user, so it needs
 no administrator rights, and it runs on any Windows 11 machine without Rust or
 Node installed.
@@ -148,10 +149,10 @@ src-tauri/
     models.rs            row structs and DTOs
     db.rs                pool setup + migration runner
     launcher/
-      mod.rs             spawn dispatch + the handoff decision (pure, tested)
-      win.rs             Windows job objects, elevated launch
-      scan.rs            install-folder process fallback
-      other.rs           non-Windows build so the suite runs anywhere
+      mod.rs             launching, the play clock, argument quoting
+      win.rs             Windows job objects, administrator launches
+      scan.rs            which running programs belong to the game
+      other.rs           non-Windows build so the tests run anywhere
     error.rs             one error type, serialized to the UI with a `kind`
 ```
 
@@ -163,29 +164,26 @@ no path handling and no shelling out in the frontend.
 `launch_game` takes a game id, not a path, resolves the executable from the
 database, and verifies it exists before spawning.
 
-### Process tracking (why playtime is right)
+### Following a game (why playtime is right)
 
-A game is launched into a Windows **Job Object**. Everything it starts inherits
-the job, so "is it still running?" becomes "does the job still contain
-processes?" — which survives the common case of a bootstrapper exiting and
-handing off to the real game.
+A game starts inside a Windows **Job Object**. Everything it launches joins the
+same job, so "is it still running?" becomes "is the job empty?". That survives
+launchers that exit and leave the real game behind.
 
-Two cases escape a job, and both are covered by a fallback that looks for live
-processes under the game's install folder:
+A storefront that was already running can start the game itself, outside our job.
+For that case GameDeck also looks for programs running from the game's folder.
+The same check decides what **Force quit** closes, so it is deliberately strict.
+A program only counts when it started after you pressed Play, runs from the
+game's folder, and that folder belongs to one game. In shared places such as
+Downloads, `C:\Windows` or `steamapps\common`, only the exact file you launched
+counts.
 
-1. a storefront that was **already running** starts the game, so the process
-   belongs to the storefront, not to us;
-2. an **elevated** launch, which a non-elevated process cannot put in its job.
+Playtime is added up while the game is seen running. Waiting for a launcher to
+hand over is not counted, and neither is time the PC spent asleep. Progress is
+saved every 30 seconds, so a crash or power cut costs at most half a minute.
 
-The decision itself (`launcher::decide`) is a pure function with unit tests,
-including the specific case this exists to prevent: a launcher that exits after
-four seconds must not record a four-second session. A short exit starts a grace
-period during which a successor process is still looked for; a long session
-that ends with an empty tree ends immediately.
-
-The job is deliberately created *without* `KILL_ON_JOB_CLOSE`, so quitting
-GameDeck never kills a game you are still playing. Sessions left open by a
-crash are closed on the next start rather than inflating playtime forever.
+Quitting GameDeck never closes your game. If you close the window mid-game, it
+offers to keep counting in the background and close itself when you stop playing.
 
 ### Database migrations
 
@@ -223,9 +221,9 @@ parameters alone.
 ## Tests
 
 ```powershell
-cd src-tauri
-cargo test
+npm test                                   # formatting and search
+cargo test --manifest-path src-tauri\Cargo.toml
 ```
 
-Covers the handoff decision table, Windows argument quoting, launch-argument
-splitting, title inference from executable paths, and install-folder matching.
+`src-tauri/tests/launcher.rs` starts, follows and force-quits real processes. It
+runs on Windows for every push, next to the installer build.

@@ -69,8 +69,11 @@ export interface RunningGame {
   sessionId: number;
   startedAt: number;
   exePath: string;
-  /** Our direct child exited but a process it started is still alive. */
-  handedOff: boolean;
+  /**
+   * Nothing is running right now, but a launcher may be about to start the real
+   * game. Shown as not running, so Play is available again straight away.
+   */
+  waiting: boolean;
 }
 
 export interface GameExited {
@@ -99,6 +102,7 @@ export interface BackendError {
     | "user"
     | "missing_exe"
     | "permission_denied"
+    | "launch"
     | "unknown_game"
     | "already_running";
   message: string;

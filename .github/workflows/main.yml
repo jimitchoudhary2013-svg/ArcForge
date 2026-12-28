@@ -5,13 +5,48 @@ on:
     branches: ["**"]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+# A newer push replaces a build that is still running.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 # The app lives in this folder, not at the top of the repository.
 defaults:
   run:
     working-directory: gamedeck-stage1
 
 jobs:
+  tests:
+    name: Tests on Windows
+    runs-on: windows-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "gamedeck-stage1/src-tauri -> target"
+
+      - name: Screens
+        run: npm test
+
+      # Starts, follows and force-quits real Windows processes.
+      - name: Launching games
+        run: |
+          mkdir dist -Force
+          cargo test --manifest-path src-tauri/Cargo.toml --test launcher
+
   windows:
+    name: Installer
     runs-on: windows-latest
 
     steps:
@@ -31,7 +66,7 @@ jobs:
         with:
           workspaces: "gamedeck-stage1/src-tauri -> target"
 
-      - run: pnpm install
+      - run: pnpm install --frozen-lockfile
 
       - run: pnpm tauri build
 

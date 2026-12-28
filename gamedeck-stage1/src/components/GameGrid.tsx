@@ -4,6 +4,7 @@ import { GameCard } from "./GameCard";
 interface GameGridProps {
   games: GameView[];
   running: Record<number, RunningGame>;
+  starting: ReadonlySet<number>;
   onLaunch: (gameId: number) => void;
   onForceQuit: (gameId: number) => void;
   onOpenDetails: (game: GameView) => void;
@@ -12,6 +13,7 @@ interface GameGridProps {
 export function GameGrid({
   games,
   running,
+  starting,
   onLaunch,
   onForceQuit,
   onOpenDetails,
@@ -23,6 +25,7 @@ export function GameGrid({
           key={game.id}
           game={game}
           running={running[game.id]}
+          starting={starting.has(game.id)}
           onLaunch={onLaunch}
           onForceQuit={onForceQuit}
           onOpenDetails={onOpenDetails}

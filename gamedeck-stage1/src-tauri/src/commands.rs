@@ -2,19 +2,24 @@
 //! reaches the filesystem, the database or any process.
 
 use crate::error::{AppError, AppResult};
-use crate::launcher::{self, GroupStatus, SpawnRequest};
+use crate::launcher::{self, GameStatus, SpawnRequest};
 use crate::models::*;
 use crate::queries;
 use crate::state::{AppState, RunningEntry};
 use crate::util::{now_unix, split_args};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 const POLL_INTERVAL: Duration = Duration::from_secs(2);
 const PRE_LAUNCH_TIMEOUT: Duration = Duration::from_secs(20);
+/// How much playtime can be lost if the PC dies.
+const SAVE_EVERY_S: i64 = 30;
+const KILL_CHECKS: u32 = 20;
+const KILL_CHECK_INTERVAL: Duration = Duration::from_millis(250);
 
 // ------------------------------------------------------------- library
 
@@ -44,6 +49,17 @@ pub async fn update_game(
     patch: GameUpdate,
 ) -> AppResult<GameView> {
     queries::update_game(&state.pool, game_id, patch).await?;
+    queries::get_game(&state.pool, game_id).await
+}
+
+/// Points a game at a different file, for when it was moved or reinstalled.
+#[tauri::command]
+pub async fn set_executable(
+    state: State<'_, AppState>,
+    game_id: i64,
+    exe_path: String,
+) -> AppResult<GameView> {
+    queries::set_executable(&state.pool, game_id, &exe_path).await?;
     queries::get_game(&state.pool, game_id).await
 }
 
@@ -101,19 +117,25 @@ pub async fn remove_scan_folder(
 
 // ------------------------------------------------------------- launching
 
+impl RunningEntry {
+    fn describe(&self, game_id: i64) -> RunningGame {
+        RunningGame {
+            game_id,
+            title: self.title.clone(),
+            session_id: self.session_id,
+            started_at: self.started_at,
+            exe_path: self.exe_path.clone(),
+            waiting: self.waiting,
+        }
+    }
+}
+
 #[tauri::command]
 pub async fn running_games(state: State<'_, AppState>) -> AppResult<Vec<RunningGame>> {
     let running = state.running.lock().await;
     Ok(running
         .iter()
-        .map(|(game_id, entry)| RunningGame {
-            game_id: *game_id,
-            title: entry.title.clone(),
-            session_id: entry.session_id,
-            started_at: entry.started_at,
-            exe_path: entry.exe_path.clone(),
-            handed_off: entry.handed_off,
-        })
+        .map(|(game_id, entry)| entry.describe(*game_id))
         .collect())
 }
 
@@ -125,10 +147,29 @@ pub async fn launch_game(
 ) -> AppResult<RunningGame> {
     let view = queries::get_game(&state.pool, game_id).await?;
 
-    if state.running.lock().await.contains_key(&game_id) {
-        return Err(AppError::AlreadyRunning {
-            title: view.game.title.clone(),
-        });
+    let Some(_slot) = LaunchSlot::claim(&state.launching, game_id) else {
+        return Err(AppError::user(format!(
+            "{} is already starting.",
+            view.game.title
+        )));
+    };
+    // Pressing Play again after a crash at startup should just work, even while
+    // the previous session is still waiting to see whether the game comes back.
+    let previous = {
+        let mut running = state.running.lock().await;
+        let alive = running.get_mut(&game_id).map(|entry| entry.game.is_alive());
+        match alive {
+            Some(true) => {
+                return Err(AppError::AlreadyRunning {
+                    title: view.game.title.clone(),
+                });
+            }
+            Some(false) => running.remove(&game_id),
+            None => None,
+        }
+    };
+    if let Some(entry) = previous {
+        end_session(&app, &state, game_id, entry, None, "exited").await;
     }
 
     let exe_path = view.primary_exe_path.clone().ok_or_else(|| {
@@ -166,8 +207,17 @@ pub async fn launch_game(
         install_dir,
     };
 
-    let group = launcher::spawn(&request)?;
-    let session_id = queries::start_session(&state.pool, game_id, &exe_path).await?;
+    // The administrator prompt blocks until it is answered.
+    let mut game = tokio::task::block_in_place(|| launcher::launch(&request))?;
+
+    let session_id = match queries::start_session(&state.pool, game_id, &exe_path).await {
+        Ok(id) => id,
+        Err(err) => {
+            // Never leave a game running that GameDeck is not following.
+            let _ = tokio::task::block_in_place(|| game.kill());
+            return Err(err);
+        }
+    };
     let started_at = now_unix();
 
     state.running.lock().await.insert(
@@ -177,10 +227,10 @@ pub async fn launch_game(
             started_at,
             title: view.game.title.clone(),
             exe_path: exe_path.clone(),
-            handed_off: false,
+            waiting: false,
             post_exit_cmd: view.game.post_exit_cmd.clone(),
             working_dir,
-            group,
+            game,
         },
     );
 
@@ -190,38 +240,148 @@ pub async fn launch_game(
         session_id,
         started_at,
         exe_path,
-        handed_off: false,
+        waiting: false,
     };
 
-    watch_until_exit(app.clone(), game_id);
+    watch_until_exit(app.clone(), game_id, session_id);
     let _ = app.emit("game-launched", payload.clone());
 
     Ok(payload)
 }
 
-#[tauri::command]
-pub async fn force_quit(
-    app: AppHandle,
-    state: State<'_, AppState>,
+/// Marks a game as "being launched" until dropped.
+struct LaunchSlot<'a> {
+    launching: &'a std::sync::Mutex<HashSet<i64>>,
     game_id: i64,
-) -> AppResult<()> {
-    let entry = {
+}
+
+impl<'a> LaunchSlot<'a> {
+    fn claim(launching: &'a std::sync::Mutex<HashSet<i64>>, game_id: i64) -> Option<Self> {
+        let mut active = launching.lock().unwrap_or_else(|e| e.into_inner());
+        active
+            .insert(game_id)
+            .then_some(Self { launching, game_id })
+    }
+}
+
+impl Drop for LaunchSlot<'_> {
+    fn drop(&mut self) {
+        self.launching
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(&self.game_id);
+    }
+}
+
+#[tauri::command]
+pub async fn force_quit(app: AppHandle, state: State<'_, AppState>, game_id: i64) -> AppResult<()> {
+    let title = {
         let mut running = state.running.lock().await;
-        match running.get_mut(&game_id) {
-            Some(entry) => {
-                entry.group.kill();
-                running.remove(&game_id)
+        let Some(entry) = running.get_mut(&game_id) else {
+            return Err(AppError::user("That game is not running."));
+        };
+        tokio::task::block_in_place(|| entry.game.kill())?;
+        entry.title.clone()
+    };
+
+    // Only report it stopped once it really has.
+    for _ in 0..KILL_CHECKS {
+        {
+            let mut running = state.running.lock().await;
+            let Some(entry) = running.get_mut(&game_id) else {
+                return Ok(());
+            };
+            if !entry.game.is_alive() {
+                if let Some(entry) = running.remove(&game_id) {
+                    drop(running);
+                    end_session(&app, &state, game_id, entry, None, "force_quit").await;
+                }
+                return Ok(());
             }
-            None => None,
         }
-    };
+        tokio::time::sleep(KILL_CHECK_INTERVAL).await;
+    }
+    Err(AppError::user(format!(
+        "{title} has not closed yet. Try again, or end it from Task Manager."
+    )))
+}
 
-    let Some(entry) = entry else {
-        return Err(AppError::user("That game is not running."));
-    };
+/// Follows one game until every process it owns is gone, then closes the
+/// session and tells the UI.
+fn watch_until_exit(app: AppHandle, game_id: i64, session_id: i64) {
+    tauri::async_runtime::spawn(async move {
+        let mut last_saved = 0;
+        loop {
+            tokio::time::sleep(POLL_INTERVAL).await;
+            let state = app.state::<AppState>();
 
-    let duration =
-        queries::finish_session(&state.pool, entry.session_id, None, "force_quit").await?;
+            let mut running = state.running.lock().await;
+            // Force quit or a new launch has already closed this session.
+            let Some(entry) = running
+                .get_mut(&game_id)
+                .filter(|entry| entry.session_id == session_id)
+            else {
+                return;
+            };
+
+            match entry.game.poll() {
+                status @ (GameStatus::Running { .. } | GameStatus::Waiting) => {
+                    let waiting = status == GameStatus::Waiting;
+                    let changed = entry.waiting != waiting;
+                    entry.waiting = waiting;
+                    let payload = changed.then(|| entry.describe(game_id));
+                    let played = entry.game.played().as_secs() as i64;
+                    drop(running);
+
+                    if let Some(payload) = payload {
+                        let _ = app.emit("game-updated", payload);
+                    }
+                    if played - last_saved >= SAVE_EVERY_S {
+                        last_saved = played;
+                        if let Err(err) =
+                            queries::save_progress(&state.pool, session_id, played).await
+                        {
+                            eprintln!("could not save playtime so far: {err}");
+                        }
+                    }
+                }
+                GameStatus::Exited { exit_code } => {
+                    let entry = running.remove(&game_id);
+                    drop(running);
+                    if let Some(entry) = entry {
+                        end_session(&app, &state, game_id, entry, exit_code, "exited").await;
+                    }
+                    return;
+                }
+            }
+        }
+    });
+}
+
+async fn end_session(
+    app: &AppHandle,
+    state: &AppState,
+    game_id: i64,
+    entry: RunningEntry,
+    exit_code: Option<i64>,
+    reason: &str,
+) {
+    let duration_s = entry.game.played().as_secs() as i64;
+    let ended_at = now_unix() - entry.game.idle().as_secs() as i64;
+    if let Err(err) = queries::finish_session(
+        &state.pool,
+        entry.session_id,
+        ended_at,
+        duration_s,
+        exit_code,
+        reason,
+    )
+    .await
+    {
+        // The progress saved while playing is recovered on the next start.
+        eprintln!("could not close the play session: {err}");
+    }
+
     run_post_exit(entry.post_exit_cmd, entry.working_dir);
 
     let _ = app.emit(
@@ -229,86 +389,61 @@ pub async fn force_quit(
         GameExited {
             game_id,
             session_id: entry.session_id,
-            duration_s: duration,
-            exit_code: None,
-            ended_reason: "force_quit".to_string(),
+            duration_s,
+            exit_code,
+            ended_reason: reason.to_string(),
         },
     );
+
+    if state.quit_when_idle.load(Ordering::SeqCst) && state.running.lock().await.is_empty() {
+        app.exit(0);
+    }
+}
+
+// ------------------------------------------------------------- closing
+
+/// "Keep counting": disappear, and quit once the last game ends.
+#[tauri::command]
+pub async fn close_when_games_end(
+    window: tauri::WebviewWindow,
+    state: State<'_, AppState>,
+) -> AppResult<()> {
+    if state.running.lock().await.is_empty() {
+        window.app_handle().exit(0);
+        return Ok(());
+    }
+    state.close_asked.store(false, Ordering::SeqCst);
+    state.quit_when_idle.store(true, Ordering::SeqCst);
+    window.hide()?;
     Ok(())
 }
 
-/// Polls one game's process group until the whole tree is gone, then closes the
-/// session and tells the UI.
-fn watch_until_exit(app: AppHandle, game_id: i64) {
-    tauri::async_runtime::spawn(async move {
-        loop {
-            tokio::time::sleep(POLL_INTERVAL).await;
+#[tauri::command]
+pub async fn cancel_close(state: State<'_, AppState>) -> AppResult<()> {
+    state.close_asked.store(false, Ordering::SeqCst);
+    Ok(())
+}
 
-            let state = app.state::<AppState>();
+#[tauri::command]
+pub async fn quit_now(app: AppHandle) -> AppResult<()> {
+    app.exit(0);
+    Ok(())
+}
 
-            let status = {
-                let mut running = state.running.lock().await;
-                match running.get_mut(&game_id) {
-                    // Force-quit already cleaned up; nothing left to watch.
-                    None => return,
-                    Some(entry) => entry.group.poll(),
-                }
-            };
-
-            match status {
-                GroupStatus::Running { handed_off } => {
-                    let changed = {
-                        let mut running = state.running.lock().await;
-                        match running.get_mut(&game_id) {
-                            None => return,
-                            Some(entry) if entry.handed_off != handed_off => {
-                                entry.handed_off = handed_off;
-                                Some(RunningGame {
-                                    game_id,
-                                    title: entry.title.clone(),
-                                    session_id: entry.session_id,
-                                    started_at: entry.started_at,
-                                    exe_path: entry.exe_path.clone(),
-                                    handed_off,
-                                })
-                            }
-                            Some(_) => None,
-                        }
-                    };
-                    if let Some(payload) = changed {
-                        let _ = app.emit("game-updated", payload);
-                    }
-                }
-                GroupStatus::Exited { exit_code } => {
-                    let entry = state.running.lock().await.remove(&game_id);
-                    let Some(entry) = entry else { return };
-
-                    let duration = queries::finish_session(
-                        &state.pool,
-                        entry.session_id,
-                        exit_code,
-                        "exited",
-                    )
-                    .await
-                    .unwrap_or(0);
-
-                    run_post_exit(entry.post_exit_cmd, entry.working_dir);
-
-                    let _ = app.emit(
-                        "game-exited",
-                        GameExited {
-                            game_id,
-                            session_id: entry.session_id,
-                            duration_s: duration,
-                            exit_code,
-                            ended_reason: "exited".to_string(),
-                        },
-                    );
-                    return;
-                }
-            }
-        }
-    });
+/// Last thing before the process ends: bank the time played so far.
+pub async fn close_open_sessions(state: &AppState) {
+    for (_, entry) in state.running.lock().await.drain() {
+        let played = entry.game.played().as_secs() as i64;
+        let _ = queries::finish_session(
+            &state.pool,
+            entry.session_id,
+            now_unix(),
+            played,
+            None,
+            "app_closed",
+        )
+        .await;
+    }
 }
 
 fn resolve_working_dir(view: &GameView, exe_path: &str) -> PathBuf {

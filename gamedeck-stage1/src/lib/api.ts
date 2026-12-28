@@ -22,6 +22,10 @@ export const api = {
   updateGame: (gameId: number, patch: GameUpdate) =>
     invoke<GameView>("update_game", { gameId, patch }),
 
+  /** Points a game at a different file, for when it was moved or reinstalled. */
+  setExecutable: (gameId: number, exePath: string) =>
+    invoke<GameView>("set_executable", { gameId, exePath }),
+
   deleteGame: (gameId: number) => invoke<void>("delete_game", { gameId }),
 
   listTags: () => invoke<string[]>("list_tags"),
@@ -47,4 +51,11 @@ export const api = {
 
   openInstallFolder: (gameId: number) =>
     invoke<void>("open_install_folder", { gameId }),
+
+  /** Hide the window and quit once the last game ends. */
+  closeWhenGamesEnd: () => invoke<void>("close_when_games_end"),
+
+  cancelClose: () => invoke<void>("cancel_close"),
+
+  quitNow: () => invoke<void>("quit_now"),
 };

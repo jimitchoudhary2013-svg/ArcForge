@@ -44,7 +44,9 @@ pub fn pretty_path(path: &Path) -> String {
 /// `std::path` also means this logic behaves identically on every host, so the
 /// tests below actually exercise Windows paths.
 fn path_segments(raw: &str) -> Vec<&str> {
-    raw.split(['\\', '/']).filter(|part| !part.is_empty()).collect()
+    raw.split(['\\', '/'])
+        .filter(|part| !part.is_empty())
+        .collect()
 }
 
 fn file_stem_of(file: &str) -> &str {
@@ -84,7 +86,10 @@ fn is_generic_exe_name(stem: &str) -> bool {
     lower.contains("shipping")
         || lower.contains("-win64")
         || lower.contains("-win32")
-        || matches!(lower.as_str(), "game" | "start" | "launch" | "play" | "client")
+        || matches!(
+            lower.as_str(),
+            "game" | "start" | "launch" | "play" | "client"
+        )
 }
 
 fn is_generic_dir_name(name: &str) -> bool {
@@ -183,7 +188,10 @@ mod tests {
     #[test]
     fn split_args_handles_quotes_and_spacing() {
         assert_eq!(split_args(""), Vec::<String>::new());
-        assert_eq!(split_args("  -windowed   -novid "), vec!["-windowed", "-novid"]);
+        assert_eq!(
+            split_args("  -windowed   -novid "),
+            vec!["-windowed", "-novid"]
+        );
         assert_eq!(
             split_args(r#"--mod "My Mod" -dx11"#),
             vec!["--mod", "My Mod", "-dx11"]
@@ -194,7 +202,10 @@ mod tests {
 
     #[test]
     fn sort_title_strips_articles_and_punctuation() {
-        assert_eq!(sort_title("The Witcher 3: Wild Hunt"), "witcher 3 wild hunt");
+        assert_eq!(
+            sort_title("The Witcher 3: Wild Hunt"),
+            "witcher 3 wild hunt"
+        );
         assert_eq!(sort_title("A Plague Tale: Requiem"), "plague tale requiem");
         assert_eq!(sort_title("DOOM (2016)"), "doom 2016");
         assert_eq!(sort_title("  Hades  "), "hades");
@@ -219,7 +230,9 @@ mod tests {
             "Satisfactory"
         );
         assert_eq!(
-            title_from_exe(r"C:\Program Files (x86)\Steam\steamapps\common\Deep Rock Galactic\FSD\Binaries\Win64\FSD-Win64-Shipping.exe"),
+            title_from_exe(
+                r"C:\Program Files (x86)\Steam\steamapps\common\Deep Rock Galactic\FSD\Binaries\Win64\FSD-Win64-Shipping.exe"
+            ),
             "Deep Rock Galactic"
         );
     }
