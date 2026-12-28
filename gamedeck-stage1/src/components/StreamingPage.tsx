@@ -162,7 +162,7 @@ function Sunshine({
             onClick={() => setAskRestart(true)}
             className={`${primaryButton} mt-3`}
           >
-            Restart Sunshine
+            {busy ? "Restarting…" : "Restart Sunshine"}
           </button>
         </Note>
       ) : nothingShared ? null : (

@@ -19,6 +19,7 @@ use serde::Serialize;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::Path;
+use std::time::{Duration, Instant};
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -388,7 +389,27 @@ pub async fn sign_out(state: &AppState) -> AppResult<()> {
     queries::set_setting(&state.pool, choices::CERTIFICATE, "").await
 }
 
-/// Only ever called after the user agreed to it in the window.
+/// Closing takes Sunshine a moment. Starting takes longer, because it tries out
+/// the graphics card first.
+const TIME_TO_CLOSE: Duration = Duration::from_secs(15);
+const TIME_TO_START: Duration = Duration::from_secs(60);
+
+async fn wait_for(install: &Install, running: bool, patience: Duration) -> AppResult<bool> {
+    let end = Instant::now() + patience;
+    loop {
+        let install = install.clone();
+        if blocking(move || install.is_running()).await? == running {
+            return Ok(true);
+        }
+        if Instant::now() >= end {
+            return Ok(false);
+        }
+        tokio::time::sleep(Duration::from_millis(500)).await;
+    }
+}
+
+/// Only ever called after the user agreed to it in the window. Finishes when
+/// Sunshine is back.
 pub async fn restart(state: &AppState) -> AppResult<()> {
     let install = required().await?;
     let mut done = false;
@@ -399,7 +420,12 @@ pub async fn restart(state: &AppState) -> AppResult<()> {
             Api::sign_in(port, &saved.username, &saved.password, trusted.as_deref()).await
         {
             api.restart().await?;
-            done = true;
+            done = wait_for(&install, false, TIME_TO_CLOSE).await?;
+            if !done {
+                return Err(AppError::user(
+                    "Sunshine was asked to restart, but it is still busy. Close its page in your browser if it is open, and try again.",
+                ));
+            }
         }
     }
     if !done {
@@ -409,6 +435,11 @@ pub async fn restart(state: &AppState) -> AppResult<()> {
             ));
         }
         blocking(file::restart).await??;
+    }
+    if !wait_for(&install, true, TIME_TO_START).await? {
+        return Err(AppError::user(
+            "Sunshine closed and has not come back yet. Give it another minute, or open it from the Start menu.",
+        ));
     }
     note(state).needs_restart = false;
     Ok(())

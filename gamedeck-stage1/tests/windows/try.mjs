@@ -95,7 +95,8 @@ function sunshine(path, options = {}) {
   return new Promise((ok, no) => {
     const request = https.request(
       `https://localhost:47990${path}`,
-      { rejectUnauthorized: false, auth: `${LOGIN.user}:${LOGIN.password}`, ...options },
+      // A connection that stays open would keep Sunshine from closing.
+      { rejectUnauthorized: false, auth: `${LOGIN.user}:${LOGIN.password}`, agent: false, ...options },
       (response) => {
         let body = "";
         response.on("data", (part) => (body += part));
@@ -176,7 +177,6 @@ await step("Starting a game through Steam", async () => {
   await app.press("Force quit");
   await until("the game to be gone", () => !running("StarCourier"), 15);
   await until("the time to be saved", async () => /Under a minute, today/.test(await card("Star Courier")), 15);
-  check("Steam itself was left alone", true);
 });
 
 await step("Starting a game directly, and closing it yourself", async () => {
@@ -192,7 +192,8 @@ await step("Starting a game directly, and closing it yourself", async () => {
 
 await step("Starting with Windows", async () => {
   await app.press("Settings");
-  const entry = () => powershell(`(Get-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run').GameDeck`);
+  const entry = () =>
+    powershell(`(Get-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run' -ErrorAction SilentlyContinue).GameDeck`);
   await app.press("Start with Windows");
   await until("the entry", () => entry().includes("--hidden"), 10);
   console.log(`       ${entry()}`);
@@ -252,8 +253,7 @@ if (existsSync(`${SUNSHINE}\\sunshine.exe`)) {
 
   await step("Sunshine keeps them after a restart", async () => {
     await app.command("restart_sunshine");
-    await sleep(3000);
-    await until("Sunshine to be back", async () => (await sunshine("/api/apps")).status === 200, 90);
+    check("it is back", (await sunshine("/api/apps")).status === 200);
     const names = (await offered()).map((a) => a.name);
     check("all of them are still there", [...FOUND, "Brick Alley"].every((t) => names.includes(t)), names);
   });

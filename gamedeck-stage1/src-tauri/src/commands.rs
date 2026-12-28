@@ -301,11 +301,21 @@ pub async fn starts_with_windows(app: AppHandle) -> AppResult<bool> {
     Ok(app.autolaunch().is_enabled().unwrap_or(false))
 }
 
+/// A fresh Windows account has no list of programs to start yet, and the plugin
+/// can only add to one that exists.
+#[cfg(windows)]
+fn make_startup_list() {
+    let user = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER);
+    let _ = user.create_subkey(r"Software\Microsoft\Windows\CurrentVersion\Run");
+}
+
 #[tauri::command]
 pub async fn start_with_windows(app: AppHandle, on: bool) -> AppResult<bool> {
     use tauri_plugin_autostart::ManagerExt;
     let startup = app.autolaunch();
     let result = if on {
+        #[cfg(windows)]
+        make_startup_list();
         startup.enable()
     } else {
         startup.disable()
