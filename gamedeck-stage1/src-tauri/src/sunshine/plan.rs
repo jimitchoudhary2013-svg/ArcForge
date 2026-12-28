@@ -165,6 +165,13 @@ pub fn plan(apps: &[Value], wanted: &[Wanted]) -> Vec<Change> {
     changes
 }
 
+/// Saves one of GameDeck's own entries as it already is. Sunshine reads its whole
+/// list again after any save, which spares older versions a restart.
+pub fn save_again(apps: &[Value]) -> Option<Change> {
+    let index = apps.iter().position(|entry| owner(entry).is_some())?;
+    Some(Change::Replace(index, apps[index].clone()))
+}
+
 /// Carries out a plan on the list itself.
 pub fn apply(apps: &mut Vec<Value>, changes: &[Change]) {
     for change in changes {
@@ -300,6 +307,18 @@ mod tests {
         assert_eq!(entry["working-dir"], r"D:\$$Games");
         let mut apps = Vec::new();
         assert_eq!(sync(&mut apps, &[game]), 1);
+    }
+
+    #[test]
+    fn saving_again_changes_nothing_and_never_uses_an_entry_of_the_user() {
+        let mut apps = defaults();
+        assert_eq!(save_again(&apps), None);
+        sync(&mut apps, &[steam("620", "Portal 2")]);
+        let before = apps.clone();
+        let again = save_again(&apps).unwrap();
+        assert!(matches!(again, Change::Replace(2, _)));
+        apply(&mut apps, &[again]);
+        assert_eq!(apps, before);
     }
 
     #[test]

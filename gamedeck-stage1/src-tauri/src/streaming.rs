@@ -259,7 +259,11 @@ async fn change_list(
             Ok(api) => {
                 through_api(state, install, &api, &wanted).await?;
                 let apps = api.apps().await?;
-                note(state).waiting = 0;
+                {
+                    let mut note = note(state);
+                    note.waiting = 0;
+                    note.needs_restart = false;
+                }
                 return remember(state, games, &apps, "api").await;
             }
             // Its list can still be changed while it is not running.
@@ -310,6 +314,11 @@ async fn through_api(
     let mut apps = api.apps().await?;
     let mut changes = plan::plan(&apps, wanted);
     if changes.is_empty() {
+        // The list was changed in its file before, and Sunshine has not looked.
+        let unread = note(state).needs_restart;
+        if let Some(change) = plan::save_again(&apps).filter(|_| unread) {
+            api.change(&change).await?;
+        }
         return Ok(());
     }
     // Sunshine writes the file, but the copy of how it was is on us.
@@ -379,7 +388,7 @@ pub async fn sign_in(state: &AppState, username: &str, password: &str) -> AppRes
     })
     .map_err(|err| AppError::user(format!("Windows could not store the sign-in safely: {err}")))?;
     queries::set_setting(&state.pool, choices::CERTIFICATE, api.certificate()).await?;
-    *note(state) = Note::default();
+    note(state).problem = None;
     update_quietly(state).await
 }
 
