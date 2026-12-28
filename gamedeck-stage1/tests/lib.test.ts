@@ -191,7 +191,7 @@ test("home only suggests games that are really here", () => {
     { id: 4, ready: true, lastPlayedAt: now - 40 * 86_400, playtimeS: 10, sortTitle: "d" },
     { id: 5, ready: true, lastPlayedAt: now - 90 * 86_400, playtimeS: 99, sortTitle: "e" },
     { id: 6, ready: true, lastPlayedAt: now - 60, playtimeS: 999, sortTitle: "f" },
-  ] as GameView[];
+  ] as unknown as GameView[];
   assert.deepEqual(neverPlayed(all).map((game) => game.id), [1]);
   assert.deepEqual(missed(all, now).map((game) => game.id), [5, 4]);
 });

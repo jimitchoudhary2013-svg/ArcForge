@@ -57,9 +57,11 @@ interface TopStripProps {
   onHome: () => void;
   /** Something is scrolled underneath. */
   over: boolean;
+  /** There is a big picture right behind it, which is dark in both themes. */
+  onArt: boolean;
 }
 
-export function TopStrip({ query, onQueryChange, canGoBack, onBack, onHome, over }: TopStripProps) {
+export function TopStrip({ query, onQueryChange, canGoBack, onBack, onHome, over, onArt }: TopStripProps) {
   const search = useRef<HTMLInputElement>(null);
   const [sound, turnSound] = useState(soundOn);
 
@@ -83,11 +85,14 @@ export function TopStrip({ query, onQueryChange, canGoBack, onBack, onHome, over
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  const pill = onArt
+    ? "bg-black/45 text-white backdrop-blur-md hover:bg-black/65"
+    : "bg-surface-2 text-ink-1 hover:bg-surface-3";
   return (
     <header className="pointer-events-none fixed inset-x-0 top-0 z-30 flex items-center gap-3 px-9 pt-5 [&>*]:pointer-events-auto">
       <div
         aria-hidden="true"
-        className={`pointer-events-none! absolute inset-x-0 top-0 -z-10 h-28 bg-gradient-to-b from-[#0b0616] via-[rgb(11_6_22/0.93)] to-transparent transition-opacity duration-300 ${over ? "" : "opacity-0"}`}
+        className={`pointer-events-none! absolute inset-x-0 top-0 -z-10 h-28 bg-gradient-to-b from-surface-0 via-surface-0/92 to-transparent transition-opacity duration-300 ${over ? "" : "opacity-0"}`}
       />
       <button
         type="button"
@@ -96,7 +101,9 @@ export function TopStrip({ query, onQueryChange, canGoBack, onBack, onHome, over
         title="Home"
       >
         <img src={logo} alt="" className="h-9 w-9" />
-        <span className="shout text-[17px] tracking-tight text-white [text-shadow:0_1px_10px_rgb(0_0_0/0.6)]">
+        <span className={`shout text-[17px] tracking-tight ${
+            onArt ? "text-white [text-shadow:0_1px_10px_rgb(0_0_0/0.6)]" : "text-ink-1"
+          }`}>
           ARCFORGE
         </span>
       </button>
@@ -104,14 +111,14 @@ export function TopStrip({ query, onQueryChange, canGoBack, onBack, onHome, over
         <button
           type="button"
           onClick={onBack}
-          className="focusable-on-art fade-in ml-3 flex items-center gap-1.5 rounded-full bg-black/45 py-2 pl-2.5 pr-4 text-sm font-medium text-white backdrop-blur-md hover:bg-black/65"
+          className={`focusable-on-art fade-in ml-3 flex items-center gap-1.5 rounded-full py-2 pl-2.5 pr-4 text-sm font-medium ${pill}`}
         >
           <BackIcon /> Back
         </button>
       )}
 
-      <div className="relative ml-auto w-[min(23rem,38vw)]">
-        <SearchIcon className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-white/70" />
+      <div className={`relative ml-auto w-[min(23rem,38vw)] rounded-full ${pill}`}>
+        <SearchIcon className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 opacity-70" />
         <input
           ref={search}
           value={query}
@@ -119,14 +126,14 @@ export function TopStrip({ query, onQueryChange, canGoBack, onBack, onHome, over
           onKeyDown={(event) => event.key === "Escape" && onQueryChange("")}
           placeholder="Find any game"
           aria-label="Find any game"
-          className="focusable-on-art w-full rounded-full bg-black/45 py-2.5 pl-11 pr-10 text-sm text-white backdrop-blur-md placeholder:text-white/65 focus:bg-black/65"
+          className="focusable w-full rounded-full bg-transparent py-2.5 pl-11 pr-10 text-sm placeholder:text-current placeholder:opacity-65"
         />
         {query && (
           <button
             type="button"
             onClick={() => onQueryChange("")}
             aria-label="Clear search"
-            className="focusable-on-art absolute right-2 top-1/2 -translate-y-1/2 rounded-full p-1.5 text-white/75 hover:text-white"
+            className="focusable-on-art absolute right-2 top-1/2 -translate-y-1/2 rounded-full p-1.5 opacity-75 hover:opacity-100"
           >
             <CloseIcon />
           </button>
@@ -142,7 +149,7 @@ export function TopStrip({ query, onQueryChange, canGoBack, onBack, onHome, over
           turnSound(!sound);
           play("tap");
         }}
-        className="focusable-on-art flex h-10 w-10 items-center justify-center rounded-full bg-black/45 text-white backdrop-blur-md hover:bg-black/65"
+        className={`focusable-on-art flex h-10 w-10 items-center justify-center rounded-full ${pill}`}
       >
         <SoundIcon off={!sound} />
       </button>

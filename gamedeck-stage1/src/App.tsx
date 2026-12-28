@@ -53,6 +53,7 @@ export default function App() {
   const [quittingId, setQuittingId] = useState<number | null>(null);
   const [colour, setColour] = useState<Colour | null>(null);
   const [over, setOver] = useState(false);
+  const [onArt, setOnArt] = useState(false);
   const page = useRef<HTMLElement>(null);
 
   const visit = history[history.length - 1];
@@ -145,6 +146,9 @@ export default function App() {
     // would take that for something to call when cleaning up.
     page.current?.scrollTo(0, height);
   }, [where, height]);
+
+  // Whether a page opens with a picture depends on what it found, so look.
+  useEffect(() => setOnArt(Boolean(page.current?.querySelector(".arc-cut"))));
 
   // ---------------------------------------------------------------- games
 
@@ -254,6 +258,7 @@ export default function App() {
         }}
         onHome={() => go({ kind: "home" })}
         over={over}
+        onArt={onArt && !over}
       />
 
       <main
