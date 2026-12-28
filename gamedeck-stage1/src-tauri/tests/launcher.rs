@@ -275,7 +275,7 @@ fn a_link_nothing_handles_is_an_error() {
         exe: None,
         install_dir: None,
     });
-    assert!(result.is_err());
+    assert!(matches!(result, Err(LaunchError::NoLauncher(_))));
 }
 
 #[test]

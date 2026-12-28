@@ -7,7 +7,7 @@
 //! The job deliberately does not use `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`:
 //! quitting GameDeck must never close a game someone is playing.
 
-use super::{join_args, LaunchError, ProcessGroup, SpawnRequest};
+use super::{join_args, LaunchError, ProcessGroup, SpawnRequest, ERROR_NO_ASSOCIATION};
 use std::os::windows::io::AsRawHandle;
 use std::path::Path;
 use std::process::{Child, Command};
@@ -27,6 +27,8 @@ use windows_sys::Win32::UI::Shell::{
     SHELLEXECUTEINFOW,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{SW_HIDE, SW_SHOWNORMAL};
+use winreg::enums::HKEY_CLASSES_ROOT;
+use winreg::RegKey;
 
 const ERROR_ELEVATION_REQUIRED: i32 = 740;
 const ERROR_CANCELLED: i32 = 1223;
@@ -226,6 +228,16 @@ pub fn run_elevated_and_wait(exe: &Path, parameters: &str) -> std::io::Result<i3
 /// The same as double-clicking: works for programs, links and packaged apps.
 /// Errors come back to us instead of appearing in a Windows message box.
 pub(super) fn open(target: &str, parameters: &str) -> std::io::Result<()> {
+    // For a link nobody handles, Windows would offer to look for an app in the
+    // Store and report that everything went well.
+    if let Some((scheme, _)) = target.split_once("://") {
+        if RegKey::predef(HKEY_CLASSES_ROOT)
+            .open_subkey(scheme)
+            .is_err()
+        {
+            return Err(std::io::Error::from_raw_os_error(ERROR_NO_ASSOCIATION));
+        }
+    }
     let folder = Path::new(target).parent().filter(|dir| dir.is_dir());
     shell_execute(
         "open",

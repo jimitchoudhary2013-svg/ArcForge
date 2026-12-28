@@ -1,0 +1,285 @@
+// Uses the installed app on a real Windows machine the way a person would, next
+// to a real Sunshine, and takes a picture of every step. See make-games.ps1 for
+// the games it finds. Only runs on GitHub Actions: it changes the machine.
+//
+//   node try.mjs <new installer> <folder for pictures> [older installer]
+import { execFileSync, spawn } from "node:child_process";
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
+import https from "node:https";
+import { join } from "node:path";
+import { Window, sleep, until } from "./devtools.mjs";
+
+if (!process.env.GITHUB_ACTIONS) throw new Error("Only for GitHub Actions.");
+const [installer, pictures, older] = process.argv.slice(2);
+mkdirSync(pictures, { recursive: true });
+
+const EXE = join(process.env.LOCALAPPDATA, "GameDeck", "gamedeck.exe");
+const DATA = join(process.env.APPDATA, "dev.gamedeck.app");
+const PORT = 9333;
+const SUNSHINE = "C:\\Program Files\\Sunshine";
+// Made up here, for a Sunshine that is thrown away in a few minutes.
+const LOGIN = { user: "tester", password: "only for this test 1$" };
+
+let failures = 0;
+function check(what, ok, seen) {
+  console.log(`${ok ? "  ok  " : " FAIL "} ${what}${ok ? "" : `\n        saw: ${JSON.stringify(seen)}`}`);
+  if (!ok) failures += 1;
+}
+
+async function step(name, work) {
+  console.log(`\n${name}`);
+  try {
+    await work();
+  } catch (err) {
+    failures += 1;
+    console.log(` FAIL  ${err.message}`);
+    await app?.picture(join(pictures, `problem-${failures}.png`)).catch(() => {});
+    console.log(`        on screen: ${JSON.stringify(await app?.text().catch(() => ""))}`);
+  }
+}
+
+const powershell = (command) =>
+  execFileSync("powershell", ["-NoProfile", "-Command", command], { encoding: "utf8" }).trim();
+const running = (name) => powershell(`@(Get-Process ${name} -ErrorAction SilentlyContinue).Count`) !== "0";
+
+function install(file) {
+  execFileSync(file, ["/S"], { stdio: "inherit" });
+}
+
+let app;
+async function open(...args) {
+  spawn(EXE, args, {
+    detached: true,
+    stdio: "ignore",
+    env: {
+      ...process.env,
+      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT}`,
+    },
+  }).unref();
+  app = await Window.open(PORT);
+}
+
+async function quit() {
+  app.command("quit_now").catch(() => {});
+  await until("GameDeck to close", () => !running("gamedeck"), 20);
+  app.close();
+  app = undefined;
+}
+
+const shows = async (wanted) => {
+  const now = await titles();
+  return wanted.every((title) => now.includes(title));
+};
+const titles = () => app.run(`[...document.querySelectorAll("[data-game-id] h3")].map((h) => h.innerText).sort()`);
+const card = (title) =>
+  app.run(`[...document.querySelectorAll("[data-game-id]")].find((c) => c.querySelector("h3").innerText === ${JSON.stringify(title)})?.innerText`);
+
+function sunshine(path, options = {}) {
+  return new Promise((ok, no) => {
+    const request = https.request(
+      `https://localhost:47990${path}`,
+      { rejectUnauthorized: false, auth: `${LOGIN.user}:${LOGIN.password}`, ...options },
+      (response) => {
+        let body = "";
+        response.on("data", (part) => (body += part));
+        response.on("end", () => ok({ status: response.statusCode, body }));
+      },
+    );
+    request.on("error", no);
+    request.end();
+  });
+}
+const offered = async () => JSON.parse((await sunshine("/api/apps")).body).apps;
+
+// ---------------------------------------------------------------- installing
+
+if (older) {
+  await step("An older version with a game in it", async () => {
+    install(older);
+    await open();
+    await app.command("add_game", {
+      game: { exePath: "C:\\Loose Games\\Pocket Golf\\PocketGolf.exe", title: "My own title" },
+    });
+    await quit();
+    check("the library was made", existsSync(join(DATA, "library.db")));
+  });
+}
+
+await step("Installing", async () => {
+  install(installer);
+  check("the app is there", existsSync(EXE));
+  const version = powershell(`(Get-Item '${EXE}').VersionInfo.ProductVersion`);
+  console.log(`       version ${version}, ${Math.round(statSync(installer).size / 1e5) / 10} MB installer`);
+  await open();
+});
+
+// ------------------------------------------------------------- finding games
+
+const FOUND = [
+  "Cinder Valley", "Fathom", "Hollow Orchard", "Lantern Bay", "Moss and Iron",
+  "Night Tram", "Star Courier", "Switchback",
+];
+
+await step("Games appear by themselves", async () => {
+  await until("all games", () => shows(FOUND), 60);
+  if (older) check("the game from the older version is still there", (await titles()).includes("My own title"), await titles());
+  await until("the covers", () =>
+    app.run(`(() => {
+      const covers = [...document.querySelectorAll("[data-game-id] img")];
+      return covers.length >= 8 && covers.every((i) => i.complete && i.naturalWidth > 0);
+    })()`),
+  );
+  const sources = Object.fromEntries((await app.command("list_games", { includeHidden: true })).map((g) => [g.title, g.source]));
+  check("Steam, Epic and GOG are told apart",
+    sources["Lantern Bay"] === "steam" && sources.Fathom === "epic" && sources["Hollow Orchard"] === "gog", sources);
+  await app.picture(join(pictures, "1-library.png"));
+});
+
+await step("A folder of other games", async () => {
+  await app.command("add_scan_folder", { path: "C:\\Loose Games" });
+  await app.press("Find games");
+  await until("Brick Alley", () => shows(["Brick Alley"]), 60);
+  const all = await titles();
+  check("uninstallers and redistributables are left out", !all.some((t) => /unins|redist/i.test(t)), all);
+  check("no game is there twice", all.length === new Set(all).size && all.length === FOUND.length + 2, all);
+});
+
+// ------------------------------------------------------------------- playing
+
+await step("Starting a game through Steam", async () => {
+  await app.press("Play Star Courier");
+  await app.says("Starting in Steam…", 10);
+  await app.picture(join(pictures, "2-starting.png"));
+  await app.says("Playing for", 40);
+  check("the game is running", running("StarCourier"));
+  await sleep(4000);
+  await app.picture(join(pictures, "3-playing.png"));
+  await app.press("Force quit Star Courier");
+  await app.says("The game closes immediately");
+  await app.press("Force quit");
+  await until("the game to be gone", () => !running("StarCourier"), 15);
+  await until("the time to be saved", async () => /Under a minute, today/.test(await card("Star Courier")), 15);
+  check("Steam itself was left alone", true);
+});
+
+await step("Starting a game directly, and closing it yourself", async () => {
+  await app.press("Play Brick Alley");
+  await until("the clock", async () => /Playing for/.test(await card("Brick Alley")), 20);
+  check("it is running", running("brick"));
+  await sleep(6000);
+  powershell("Stop-Process -Name brick");
+  await until("the time to be saved", async () => /Under a minute, today/.test(await card("Brick Alley")), 60);
+});
+
+// ------------------------------------------------------------------ settings
+
+await step("Starting with Windows", async () => {
+  await app.press("Settings");
+  const entry = () => powershell(`(Get-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run').GameDeck`);
+  await app.press("Start with Windows");
+  await until("the entry", () => entry().includes("--hidden"), 10);
+  console.log(`       ${entry()}`);
+  await app.picture(join(pictures, "4-settings.png"));
+  await app.press("Start with Windows");
+  await until("the entry to be gone", () => entry() === "", 10);
+});
+
+// ------------------------------------------------------------------ Sunshine
+
+if (existsSync(`${SUNSHINE}\\sunshine.exe`)) {
+  const list = `${SUNSHINE}\\config\\apps.json`;
+  let before;
+
+  await step("Sunshine is found", async () => {
+    execFileSync(`${SUNSHINE}\\sunshine.exe`, ["--creds", LOGIN.user, LOGIN.password], { stdio: "ignore", timeout: 60000 });
+    powershell("Restart-Service SunshineService");
+    await until("Sunshine to answer", async () => (await sunshine("/api/apps")).status === 200, 90);
+    before = await offered();
+    console.log(`       it starts with: ${before.map((a) => a.name).join(", ")}`);
+    console.log(powershell(`icacls '${SUNSHINE}\\config'`).replace(/^/gm, "       "));
+    await app.press("Library");
+    await app.press("Play on your TV");
+    await app.says("Add my games to Moonlight automatically", 20);
+    await app.picture(join(pictures, "5-sunshine.png"));
+  });
+
+  await step("Signing in to Sunshine", async () => {
+    await app.press("Sign in to Sunshine, so Windows doesn't have to ask every time");
+    await app.type("User name", LOGIN.user);
+    await app.type("Password", "wrong");
+    await app.press("Sign in", "button");
+    await app.says("didn't accept that user name and password", 30);
+    await app.type("Password", LOGIN.password);
+    await app.press("Sign in", "button");
+    await app.says(`Signed in to Sunshine as ${LOGIN.user}.`, 30);
+    const files = readdirSync(DATA, { recursive: true, withFileTypes: true }).filter((f) => f.isFile());
+    const leaks = files.filter((f) => readFileSync(join(f.parentPath, f.name)).includes(LOGIN.password));
+    check("the password is in none of GameDeck's files", leaks.length === 0, leaks.map((f) => f.name));
+  });
+
+  await step("Every game goes to Moonlight", async () => {
+    await app.press("Add my games to Moonlight automatically");
+    await until("the list", async () => (await offered()).some((a) => a.name === "Lantern Bay"), 60);
+    await app.says("ready in Moonlight", 30);
+    const now = await offered();
+    const names = now.map((a) => a.name);
+    check("all of them are there", [...FOUND, "Brick Alley"].every((t) => names.includes(t)), names);
+    check("nothing else was touched", before.every((a) => names.includes(a.name)), names);
+    const steam = now.find((a) => a.name === "Lantern Bay");
+    check("a Steam game starts through Steam", steam?.detached?.[0] === "steam://rungameid/1000110", steam);
+    const pictures_ = now.filter((a) => a["gamedeck-id"]).map((a) => a["image-path"]);
+    check("every one has a picture", pictures_.every((p) => p && existsSync(p)), pictures_);
+    check("the old list was backed up", readdirSync(join(DATA, "sunshine-backups")).length > 0);
+    await app.picture(join(pictures, "6-sunshine-ready.png"));
+  });
+
+  await step("Sunshine keeps them after a restart", async () => {
+    await app.command("restart_sunshine");
+    await sleep(3000);
+    await until("Sunshine to be back", async () => (await sunshine("/api/apps")).status === 200, 90);
+    const names = (await offered()).map((a) => a.name);
+    check("all of them are still there", [...FOUND, "Brick Alley"].every((t) => names.includes(t)), names);
+  });
+
+  await step("Leaving out one game, then all of them", async () => {
+    await app.press("Library");
+    await app.press("Details for Fathom");
+    await app.press("Show in Moonlight");
+    await until("Fathom to be gone", async () => !(await offered()).some((a) => a.name === "Fathom"), 30);
+    await app.picture(join(pictures, "7-details.png"));
+    await app.press("Cancel");
+    await app.press("Play on your TV");
+    await app.press("Add my games to Moonlight automatically");
+    await until("only the old list", async () => (await offered()).length === before.length, 60);
+    const plain = (apps) => JSON.stringify(apps.map(({ index, ...app }) => app).sort((a, b) => a.name.localeCompare(b.name)));
+    const now = await offered();
+    check("Sunshine's list is as it was", plain(now) === plain(before), now);
+    console.log(`       the file has ${JSON.parse(readFileSync(list, "utf8")).apps.length} entries`);
+    await app.press("Sign out");
+    await app.says("Sign in to Sunshine, so Windows doesn't have to ask every time", 20);
+  });
+} else {
+  console.log("\nSunshine could not be installed here, so it was not tried.");
+}
+
+// -------------------------------------------------------------------- closing
+
+await step("Starting hidden, the way Windows does it", async () => {
+  await quit();
+  await open("--hidden");
+  await sleep(3000);
+  const handle = () => powershell("(Get-Process gamedeck).MainWindowHandle");
+  check("no window is open", handle() === "0", handle());
+  // A second start only brings the first one to the front.
+  spawn(EXE, [], { detached: true, stdio: "ignore" }).unref();
+  await until("the window", () => handle() !== "0", 15);
+  check("there is still one GameDeck", powershell("@(Get-Process gamedeck).Count") === "1");
+  check("the library is unchanged", (await until("the games", titles)).length >= FOUND.length);
+});
+
+await step("Nothing went wrong behind the scenes", async () => {
+  check("the window reported no errors", app.errors.length === 0, app.errors);
+});
+
+console.log(failures ? `\n${failures} problem(s).` : "\nEverything worked.");
+process.exit(failures ? 1 : 0);

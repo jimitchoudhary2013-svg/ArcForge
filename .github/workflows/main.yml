@@ -46,6 +46,7 @@ jobs:
           cargo test --manifest-path src-tauri/Cargo.toml --test launcher
 
       - name: Finding games, covers and Sunshine
+        if: ${{ !cancelled() }}
         env:
           GAMEDECK_UNIT_TESTS: 1
         run: cargo test --manifest-path src-tauri/Cargo.toml --lib
@@ -81,3 +82,61 @@ jobs:
           name: GameDeck-windows-installer
           path: gamedeck-stage1/src-tauri/target/release/bundle/nsis/*-setup.exe
           if-no-files-found: error
+
+  # Installs the finished app next to a real Sunshine, on a machine with a few
+  # invented games, and uses it. The pictures it takes are worth a look.
+  try-it:
+    name: Try it on Windows
+    needs: windows
+    runs-on: windows-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: GameDeck-windows-installer
+          path: gamedeck-stage1/new
+
+      # Libraries made by 0.1.1 have to open in every later version.
+      - name: Get 0.1.1 to update from
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download 52288613548 --name GameDeck-windows-installer --dir old
+
+      - name: Install Sunshine
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view --repo LizardByte/Sunshine --json tagName --jq .tagName
+          gh release download --repo LizardByte/Sunshine --pattern Sunshine-Windows-AMD64-installer.msi
+          $setup = Start-Process msiexec -Wait -PassThru -ArgumentList "/i", "$PWD\Sunshine-Windows-AMD64-installer.msi", "/qn", "/norestart"
+          "Windows Installer finished with $($setup.ExitCode)"
+
+      - name: Make up some games
+        run: |
+          Set-DisplayResolution 1920 1080 -Force -ErrorAction Continue
+          ./tests/windows/make-games.ps1 -Icon "$PWD\src-tauri\icons\icon.ico"
+
+      - name: Use the app
+        run: |
+          $new = (Get-ChildItem new -Filter *-setup.exe).FullName
+          $old = (Get-ChildItem old -Filter *-setup.exe -ErrorAction SilentlyContinue).FullName
+          node tests/windows/try.mjs $new pictures $old
+
+      - name: Keep the pictures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pictures
+          path: gamedeck-stage1/pictures

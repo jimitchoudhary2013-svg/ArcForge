@@ -172,9 +172,11 @@ pub fn ask(request: &AskRequest) -> Result<LaunchedGame, LaunchError> {
     })
 }
 
+/// What Windows calls a file or link that no program is registered for.
+const ERROR_NO_ASSOCIATION: i32 = 1155;
+
 /// Opens a program, link or packaged app the way double-clicking it would.
 pub fn open(target: &str, parameters: &str) -> Result<(), LaunchError> {
-    const ERROR_NO_ASSOCIATION: i32 = 1155;
     platform::open(target, parameters).map_err(|err| match err.raw_os_error() {
         Some(ERROR_NO_ASSOCIATION) => LaunchError::NoLauncher(target.to_string()),
         _ => LaunchError::about(err, target.to_string()),
