@@ -4,7 +4,7 @@
 //
 //   node try.mjs <new installer> <folder for pictures> [older installer]
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import https from "node:https";
 import { join } from "node:path";
 import { Window, sleep, until } from "./devtools.mjs";
@@ -13,7 +13,10 @@ if (!process.env.GITHUB_ACTIONS) throw new Error("Only for GitHub Actions.");
 const [installer, pictures, older] = process.argv.slice(2);
 mkdirSync(pictures, { recursive: true });
 
-const EXE = join(process.env.LOCALAPPDATA, "GameDeck", "gamedeck.exe");
+const NEW = join(process.env.LOCALAPPDATA, "ARCFORGE", "ARCFORGE.exe");
+/** What ARCFORGE was called until 0.2.0. */
+const OLD = join(process.env.LOCALAPPDATA, "GameDeck", "gamedeck.exe");
+let exe = NEW;
 const DATA = join(process.env.APPDATA, "dev.gamedeck.app");
 const PORT = 9333;
 const SUNSHINE = "C:\\Program Files\\Sunshine";
@@ -46,6 +49,11 @@ async function step(name, work) {
   if (app?.errors.length) check("the page has no errors", false, app.errors.splice(0));
 }
 
+/** What Windows starts at sign-in, for this user or for everyone. */
+const startsAtSignIn = (name) =>
+  powershell(`'HKCU:', 'HKLM:' | ForEach-Object {
+    (Get-ItemProperty "$_\\Software\\Microsoft\\Windows\\CurrentVersion\\Run" -ErrorAction SilentlyContinue).${name} }`);
+
 const powershell = (command) =>
   execFileSync("powershell", ["-NoProfile", "-Command", command], { encoding: "utf8" }).trim();
 
@@ -66,12 +74,12 @@ function install(file) {
 
 let app;
 async function open(...args) {
-  spawn(EXE, args, { detached: true, stdio: "ignore" }).unref();
+  spawn(exe, args, { detached: true, stdio: "ignore" }).unref();
   try {
     app = await Window.open(PORT);
   } catch (err) {
     desktop("not-opened");
-    console.log(powershell("Get-CimInstance Win32_Process -Filter \"Name like '%webview2%' or Name = 'gamedeck.exe'\" | ForEach-Object { $_.CommandLine }"));
+    console.log(powershell("Get-CimInstance Win32_Process -Filter \"Name like '%webview2%' or Name = 'gamedeck.exe' or Name = 'ARCFORGE.exe'\" | ForEach-Object { $_.CommandLine }"));
     console.log(` FAIL  ${err.message}`);
     process.exit(1);
   }
@@ -80,11 +88,18 @@ async function open(...args) {
 // Lets the test press buttons inside the window. As administrator, which is what
 // these machines run everything as, WebView2 only takes this from here.
 powershell(`New-Item -Force 'HKLM:\\Software\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArguments' | Out-Null
-  Set-ItemProperty 'HKLM:\\Software\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArguments' gamedeck.exe '--remote-debugging-port=${PORT}'`);
+  'gamedeck.exe', 'ARCFORGE.exe' | ForEach-Object {
+    Set-ItemProperty 'HKLM:\\Software\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArguments' $_ '--remote-debugging-port=${PORT}' }`);
+
+// The stores are out of reach on purpose: what the app does without them is
+// worth testing, and they are not there for a test to lean on.
+const HOSTS = "C:\\Windows\\System32\\drivers\\etc\\hosts";
+const reachable = readFileSync(HOSTS, "utf8");
+appendFileSync(HOSTS, ["store.steampowered.com", "store-site-backend-static.ak.epicgames.com", "catalog.gog.com"].map((host) => `\r\n127.0.0.1 ${host}`).join("") + "\r\n");
 
 async function quit() {
   app.command("quit_now").catch(() => {});
-  await until("GameDeck to close", () => !running("gamedeck"), 20);
+  await until("the app to close", () => !running("gamedeck") && !running("ARCFORGE"), 20);
   app.close();
   app = undefined;
 }
@@ -118,23 +133,33 @@ const offered = async () => JSON.parse((await sunshine("/api/apps")).body).apps;
 // ---------------------------------------------------------------- installing
 
 if (older) {
-  await step("An older version with a game in it", async () => {
+  await step("GameDeck, from before the new name, with a game in it", async () => {
     install(older);
+    exe = OLD;
     await open();
     await app.command("add_game", {
       game: { exePath: "C:\\Loose Games\\Pocket Golf\\PocketGolf.exe", title: "My own title" },
     });
+    await app.command("start_with_windows", { on: true });
     await quit();
+    exe = NEW;
     check("the library was made", existsSync(join(DATA, "library.db")));
   });
 }
 
 await step("Installing", async () => {
   install(installer);
-  check("the app is there", existsSync(EXE));
-  const version = powershell(`(Get-Item '${EXE}').VersionInfo.ProductVersion`);
+  check("the app is there", existsSync(NEW));
+  if (older) {
+    check("GameDeck is gone", !existsSync(OLD));
+    check("it is no longer in Windows' list of apps", powershell("(Test-Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\GameDeck')") === "False");
+    const moved = startsAtSignIn("ARCFORGE");
+    check("it still starts with Windows, under its new name", moved.includes("ARCFORGE.exe") && moved.includes("--hidden") && startsAtSignIn("GameDeck") === "", [moved, startsAtSignIn("GameDeck")]);
+  }
+  const version = powershell(`(Get-Item '${NEW}').VersionInfo.ProductVersion`);
   console.log(`       version ${version}, ${Math.round(statSync(installer).size / 1e5) / 10} MB installer`);
   await open();
+  await app.picture(join(pictures, "0-first.png"));
 });
 
 // ------------------------------------------------------------- finding games
@@ -156,6 +181,8 @@ const VALVE = "Steamworks SDK Redist";
 const hasValve = existsSync("C:\\steamcmd\\steamapps\\appmanifest_1007.acf");
 
 await step("Games appear by themselves", async () => {
+  await until("a game", async () => (await library()).length > (older ? 1 : 0), 60);
+  await app.press("Library");
   await until("all games", () => shows(FOUND), 60);
   if (older) check("the game from the older version is still there", (await titles()).includes("My own title"), await titles());
   await until("the covers", () =>
@@ -169,8 +196,8 @@ await step("Games appear by themselves", async () => {
     check(`${source}: ${title}`, game?.source === source && game.ready, game);
   }
   if (hasValve) {
-    const game = await find(VALVE);
-    check("a Steam file written by Valve itself is read", game?.source === "steam" && game.installSize > 0, game);
+    // It is no game, so it should be recognised and left out.
+    check("Valve's own tool is not taken for a game", !(await find(VALVE)), await find(VALVE));
   } else console.log("       Valve's tool was not available, so its file was not tried");
   await app.picture(join(pictures, "1-library.png"));
 });
@@ -181,7 +208,7 @@ await step("A folder of other games", async () => {
   await until("Brick Alley", () => shows(["Brick Alley"]), 60);
   const all = await titles();
   check("uninstallers and redistributables are left out", !all.some((t) => /unins|redist/i.test(t)), all);
-  check("no game is there twice", all.length === new Set(all).size && all.length === FOUND.length + 2 + (hasValve ? 1 : 0), all);
+  check("no game is there twice", all.length === new Set(all).size && all.length === FOUND.length + (older ? 2 : 1), all);
 });
 
 // ------------------------------------------------------------------- playing
@@ -252,6 +279,52 @@ await step("Opening a launcher itself", async () => {
   await app.press("Open Steam");
   await until("Steam to be open", () => running("steam"), 15);
   powershell("Stop-Process -Name steam");
+  await app.press("All games");
+});
+
+// ------------------------------------------------------------------ installing
+
+await step("Installing through Steam", async () => {
+  const ID = "4100000100";
+  const file = `C:\\Steam\\steamapps\\appmanifest_${ID}.acf`;
+  const steamWrites = (flags, done) =>
+    writeFileSync(file, `"AppState" { "appid" "${ID}" "name" "Neon Drift" "StateFlags" "${flags}" "installdir" "Neon Drift" "SizeOnDisk" "4294967296" "UpdateResult" "0" "BytesToDownload" "4294967296" "BytesDownloaded" "${done}" }`);
+  await app.command("install_from_steam", { appId: ID, title: "Neon Drift" });
+  const asked = () => (existsSync("C:\\Steam\\stand-in\\asked.txt") ? readFileSync("C:\\Steam\\stand-in\\asked.txt", "utf8") : "");
+  await until("Steam to be asked", () => asked().includes(`steam://install/${ID}`), 15);
+  await app.press("Downloads");
+  await app.says("Steam is asking where to install it", 10);
+  // Steam's window was closed: nothing may move here either.
+  await sleep(4000);
+  check("no progress is made up", !/\d+%/.test(await app.text()), await app.text());
+  // The way Steam says it on Windows: a number in the registry.
+  powershell(`New-Item -Force 'HKCU:\\Software\\Valve\\Steam\\Apps\\${ID}' | Out-Null
+    Set-ItemProperty 'HKCU:\\Software\\Valve\\Steam\\Apps\\${ID}' Updating 1 -Type DWord`);
+  steamWrites(1026, 1073741824);
+  await app.says("Downloading, 1.0 GB of 4.0 GB", 10);
+  await app.says("25%", 5);
+  await app.picture(join(pictures, "3b-downloading.png"));
+  powershell(`Set-ItemProperty 'HKCU:\\Software\\Valve\\Steam\\Apps\\${ID}' Updating 0 -Type DWord`);
+  steamWrites(1026 | 512, 1073741824);
+  await app.says("Paused in Steam", 10);
+  powershell(`New-Item -ItemType Directory -Force 'C:\\Steam\\steamapps\\common\\Neon Drift' | Out-Null
+    Copy-Item 'C:\\By Hand\\Tiny Trains\\TinyTrains.exe' 'C:\\Steam\\steamapps\\common\\Neon Drift\\NeonDrift.exe'`);
+  steamWrites(4, 4294967296);
+  await app.says("Installed and ready.", 15);
+  await until("it to be in the library", () => find("Neon Drift"), 30);
+  await app.press("Go play it");
+  await app.says("Check its files in Steam", 10);
+  await app.press("Check its files in Steam");
+  await until("Steam to be asked", () => asked().includes(`steam://validate/${ID}`), 15);
+  await app.picture(join(pictures, "3c-game-page.png"));
+});
+
+await step("Discover without the stores", async () => {
+  await app.press("Discover");
+  await app.says("can't be reached", 60);
+  const tiles = await app.run(`document.querySelectorAll('[aria-label^="Look at"]').length`);
+  check("nothing is made up", tiles === 0, tiles);
+  await app.picture(join(pictures, "3d-discover-offline.png"));
   await app.press("Library");
 });
 
@@ -259,11 +332,10 @@ await step("Opening a launcher itself", async () => {
 
 await step("Starting with Windows", async () => {
   await app.press("Settings");
-  // For everyone when GameDeck runs as administrator, as it does here.
-  const entry = () =>
-    powershell(`'HKCU:', 'HKLM:' | ForEach-Object {
-      (Get-ItemProperty "$_\\Software\\Microsoft\\Windows\\CurrentVersion\\Run" -ErrorAction SilentlyContinue).GameDeck }`);
-  await app.press("Start with Windows");
+  // For everyone when the app runs as administrator, as it does here.
+  const entry = () => startsAtSignIn("ARCFORGE");
+  // Still on from the older version, which is worth seeing too.
+  if (entry() === "") await app.press("Start with Windows");
   await until("the entry", () => entry().includes("--hidden"), 10);
   console.log(`       ${entry()}`);
   await app.picture(join(pictures, "4-settings.png"));
@@ -279,6 +351,7 @@ if (existsSync(`${SUNSHINE}\\sunshine.exe`)) {
   const leaveOut = async (title) => {
     await app.press("Library");
     await app.press(`Details for ${title}`);
+    await app.press("Edit");
     await app.press("Show in Moonlight");
     await sleep(1500);
     await app.picture(join(pictures, "8-details.png"));
@@ -336,7 +409,7 @@ if (existsSync(`${SUNSHINE}\\sunshine.exe`)) {
     await app.says("ready in Moonlight", 10);
     const files = readdirSync(DATA, { recursive: true, withFileTypes: true }).filter((f) => f.isFile());
     const leaks = files.filter((f) => readFileSync(join(f.parentPath, f.name)).includes(LOGIN.password));
-    check("the password is in none of GameDeck's files", leaks.length === 0, leaks.map((f) => f.name));
+    check("the password is in none of the app's files", leaks.length === 0, leaks.map((f) => f.name));
   });
 
   await step("Signed in, through its own page's way", async () => {
@@ -375,6 +448,8 @@ if (existsSync(`${SUNSHINE}\\sunshine.exe`)) {
 
 // ------------------------------------------------- artwork, and losing Steam
 
+// Epic's list is needed here, for the address of a picture.
+writeFileSync(HOSTS, reachable);
 const manifest = (id) => `C:\\Steam\\steamapps\\appmanifest_${id}.acf`;
 
 await step("Artwork from the real picture servers", async () => {
@@ -432,13 +507,13 @@ await step("Starting hidden, the way Windows does it", async () => {
     powershell(`Add-Type -Namespace Test -Name User -MemberDefinition '
       [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string kind, string title);
       [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);'
-      [Test.User]::IsWindowVisible([Test.User]::FindWindow([NullString]::Value, "GameDeck"))`) === "True";
+      [Test.User]::IsWindowVisible([Test.User]::FindWindow([NullString]::Value, "ARCFORGE"))`) === "True";
   check("no window is open", !isVisible());
   // A second start only brings the first one to the front.
-  spawn(EXE, [], { detached: true, stdio: "ignore" }).unref();
+  spawn(exe, [], { detached: true, stdio: "ignore" }).unref();
   await until("the window", isVisible, 15);
-  check("there is still one GameDeck", powershell("@(Get-Process gamedeck).Count") === "1");
-  check("the library is unchanged", (await until("the games", titles)).includes("Fathom"));
+  check("there is still one of it", powershell("@(Get-Process ARCFORGE).Count") === "1");
+  check("the library is unchanged", Boolean(await until("the games", () => find("Fathom"))));
 });
 
 console.log(failures ? `\n${failures} problem(s).` : "\nEverything worked.");

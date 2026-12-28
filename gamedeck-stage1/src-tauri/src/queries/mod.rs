@@ -173,7 +173,7 @@ fn checked_exe_path(raw: &str) -> AppResult<String> {
     });
     if cfg!(windows) && !launchable {
         return Err(AppError::user(
-            "GameDeck can start .exe, .bat and .cmd files. For a shortcut, right-click it, \
+            "ARCFORGE can start .exe, .bat and .cmd files. For a shortcut, right-click it, \
              choose \"Open file location\", and pick the .exe you find there.",
         ));
     }
@@ -227,7 +227,7 @@ pub async fn insert_manual_game(pool: &SqlitePool, new: NewGame) -> AppResult<i6
         let title: String = row.try_get("title")?;
         let hidden: bool = row.try_get("hidden")?;
         return Err(AppError::user(if hidden {
-            format!("{title} is already in your library, but it is hidden. Use the Hidden button to find it.")
+            format!("{title} is already in your library, but it is hidden. Look under Hidden in your library.")
         } else {
             format!("{title} is already in your library.")
         }));
@@ -428,7 +428,7 @@ pub async fn start_session(pool: &SqlitePool, game_id: i64, exe_path: &str) -> A
     Ok(session_id)
 }
 
-/// Records progress while a game runs. If GameDeck or the PC dies mid-session,
+/// Records progress while a game runs. If ARCFORGE or the PC dies mid-session,
 /// everything up to the last save survives.
 pub async fn save_progress(pool: &SqlitePool, session_id: i64, played_s: i64) -> AppResult<()> {
     sqlx::query("UPDATE play_sessions SET duration_s = ?2 WHERE id = ?1 AND ended_at IS NULL")
@@ -484,7 +484,7 @@ pub async fn discard_session(pool: &SqlitePool, session_id: i64) -> AppResult<()
     Ok(())
 }
 
-/// Called at startup: a session with no end time means GameDeck stopped without
+/// Called at startup: a session with no end time means ARCFORGE stopped without
 /// warning while a game was running. Keep the time that had been saved.
 pub async fn close_orphaned_sessions(pool: &SqlitePool) -> AppResult<u64> {
     let result = sqlx::query(

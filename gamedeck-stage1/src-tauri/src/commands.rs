@@ -187,7 +187,7 @@ pub async fn open_launcher(launcher_id: String) -> AppResult<()> {
 }
 
 fn known_store(id: &str) -> AppResult<Store> {
-    Store::from_id(id).ok_or_else(|| AppError::user("GameDeck doesn't know that launcher."))
+    Store::from_id(id).ok_or_else(|| AppError::user("ARCFORGE doesn't know that launcher."))
 }
 
 #[tauri::command]
@@ -515,7 +515,7 @@ pub async fn set_setting(state: State<'_, AppState>, key: String, value: String)
         library::DOWNLOAD_ART,
     ];
     if !PLAIN.contains(&key.as_str()) || !matches!(value.as_str(), "0" | "1") {
-        return Err(AppError::user("GameDeck doesn't know that setting."));
+        return Err(AppError::user("ARCFORGE doesn't know that setting."));
     }
     if key == CLOSE_TO_TRAY {
         state.close_to_tray.store(value == "1", Ordering::SeqCst);
@@ -624,7 +624,7 @@ pub async fn launch_game(
     let session_id = match queries::start_session(&state.pool, game_id, &exe_path).await {
         Ok(id) => id,
         Err(err) => {
-            // Never leave a game running that GameDeck is not following.
+            // Never leave a game running that ARCFORGE is not following.
             let _ = tokio::task::block_in_place(|| game.kill());
             return Err(err);
         }
@@ -674,7 +674,7 @@ impl LaunchPlan {
 
 fn launcher_gone(view: &GameView, store: Store) -> AppError {
     AppError::user(format!(
-        "{} starts through {}, which isn't installed any more. Install {1} again, or turn on \"Start without {1}\" in the game's details.",
+        "{} starts through {}, which isn't installed any more. Install {1} again, or turn on \"Start without {1}\" under Edit on the game's page.",
         view.game.title,
         store.name()
     ))
@@ -737,7 +737,7 @@ async fn how_to_start(state: &AppState, view: &GameView) -> AppResult<LaunchPlan
 
     let exe_path = view.primary_exe_path.clone().ok_or_else(|| {
         AppError::user(format!(
-            "{} has no file to start. Open its details and choose one.",
+            "{} has no file to start. Press Edit on its page and choose one.",
             view.game.title
         ))
     })?;

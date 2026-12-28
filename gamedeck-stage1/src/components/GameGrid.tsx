@@ -70,7 +70,7 @@ export function GameGrid({
     <div
       ref={grid}
       onKeyDown={onKeyDown}
-      className="grid grid-cols-[repeat(auto-fill,minmax(148px,1fr))] gap-x-5 gap-y-7"
+      className="grid grid-cols-[repeat(auto-fill,minmax(168px,1fr))] gap-x-6 gap-y-9"
     >
       {games.slice(0, shown).map((game) => (
         <GameCard

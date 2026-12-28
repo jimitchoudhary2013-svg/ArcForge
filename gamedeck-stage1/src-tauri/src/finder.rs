@@ -1,6 +1,6 @@
 //! Finding games in ordinary folders, and working out which file starts one.
 //!
-//! Nothing found here is ever started by GameDeck on its own: a file has to be
+//! Nothing found here is ever started by ARCFORGE on its own: a file has to be
 //! in the library, and Play has to be pressed.
 
 use std::path::{Path, PathBuf};

@@ -303,8 +303,8 @@ export function useLibrary() {
 
 function closedAtOnce({ title, startsWith, startDirectly }: GameView): string {
   const what = `${title} closed right after it started.`;
-  if (!startsWith) return `${what} Check its file and launch options in its details.`;
+  if (!startsWith) return `${what} Check its file and launch options under Edit on its page.`;
   return startDirectly
-    ? `${what} It may need ${startsWith}. Turn off “Start without ${startsWith}” in its details.`
+    ? `${what} It may need ${startsWith}. Turn off “Start without ${startsWith}” under Edit on its page.`
     : `${what} Start it in ${startsWith} to see why.`;
 }

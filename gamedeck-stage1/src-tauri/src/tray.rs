@@ -8,12 +8,12 @@ use tauri::{AppHandle, Emitter, Manager};
 const ICON: &str = "main";
 
 pub fn create(app: &AppHandle) -> tauri::Result<()> {
-    let open = MenuItem::with_id(app, "open", "Open GameDeck", true, None::<&str>)?;
+    let open = MenuItem::with_id(app, "open", "Open ARCFORGE", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&open, &quit])?;
 
     let mut icon = TrayIconBuilder::with_id(ICON)
-        .tooltip("GameDeck")
+        .tooltip("ARCFORGE")
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id.as_ref() {

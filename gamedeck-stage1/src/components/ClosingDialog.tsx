@@ -8,7 +8,7 @@ interface ClosingDialogProps {
   onQuit: () => void;
 }
 
-/** Shown when GameDeck is closed while a game is still running. */
+/** Shown when ARCFORGE is closed while a game is still running. */
 export function ClosingDialog({
   playing,
   onCancel,
@@ -39,7 +39,7 @@ export function ClosingDialog({
       }
     >
       <p className="text-sm text-ink-1">
-        GameDeck can stay in the background, keep counting, and close itself when you
+        ARCFORGE can stay in the background, keep counting, and close itself when you
         stop playing. Open it again at any time to bring this window back.
       </p>
       <p className="mt-2 text-sm text-ink-2">

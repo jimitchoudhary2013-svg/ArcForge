@@ -1,5 +1,5 @@
 //! The Sunshine sign-in, kept by Windows Credential Manager. It is never
-//! written to GameDeck's own files, and never sent to the window.
+//! written to ARCFORGE's own files, and never sent to the window.
 
 #[derive(Clone)]
 pub struct SignIn {
@@ -18,6 +18,8 @@ mod platform {
         CRED_TYPE_GENERIC,
     };
 
+    // The name from before ARCFORGE was called that. Changing it would lose the
+    // sign-in people already saved.
     const NAME: &str = "GameDeck/Sunshine";
 
     fn wide(text: &str) -> Vec<u16> {

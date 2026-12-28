@@ -1,7 +1,9 @@
 import { memo, useState } from "react";
+import type { CSSProperties } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { css, mainColour, plainCover } from "../lib/colour";
 import { formatPlayed, initials } from "../lib/format";
+import { play } from "../lib/sound";
 import type { GameView, RunningGame } from "../lib/types";
 import { isAway, isFavorite, isFromLauncher } from "../lib/views";
 import { HeartIcon, PlayIcon, SpinnerIcon, StopIcon, WarningIcon } from "./Icons";
@@ -32,13 +34,18 @@ export const GameCard = memo(function GameCard({
   const isPlaying = Boolean(running && !running.starting);
   const isStarting = starting || Boolean(running?.starting);
   const favorite = isFavorite(game);
+  const glow = mainColour(game.coverPath);
 
   return (
-    <article data-game-id={game.id} className="group">
+    <article
+      data-game-id={game.id}
+      className="group"
+      style={glow ? ({ "--glow": css(glow) } as CSSProperties) : undefined}
+    >
       <div
-        className={`relative aspect-[2/3] overflow-hidden rounded-card ${
+        className={`lifts relative aspect-[2/3] overflow-hidden rounded-card ${
           isPlaying || isDropTarget
-            ? "ring-2 ring-accent ring-offset-2 ring-offset-surface-0"
+            ? "ring-2 ring-spark ring-offset-2 ring-offset-surface-0"
             : ""
         }`}
       >
@@ -69,7 +76,10 @@ export const GameCard = memo(function GameCard({
         ) : game.ready ? (
           <button
             type="button"
-            onClick={() => onLaunch(game.id)}
+            onClick={() => {
+              play("play");
+              onLaunch(game.id);
+            }}
             disabled={isStarting}
             aria-label={`Play ${game.title}`}
             title="Play"
@@ -86,18 +96,18 @@ export const GameCard = memo(function GameCard({
         )}
       </div>
 
-      <h3 className="mt-2.5 truncate text-sm font-medium text-ink-1" title={game.title}>
+      <h3 className="mt-3 truncate text-[15px] font-semibold text-ink-1" title={game.title}>
         {game.title}
       </h3>
       <p className="mt-0.5 truncate text-xs text-ink-2">
         {isPlaying && running ? (
-          <span className="font-medium text-accent">
+          <span className="font-semibold text-spark">
             Playing for <RunningClock startedAt={running.startedAt} />
           </span>
         ) : isStarting ? (
           `Starting${game.startsWith && !game.startDirectly ? ` in ${game.startsWith}` : ""}…`
         ) : (
-          formatPlayed(game.playtimeS, game.lastPlayedAt) ?? "Not played yet"
+          formatPlayed(game.playtimeS, game.lastPlayedAt) ?? "Still sealed"
         )}
       </p>
     </article>

@@ -24,12 +24,12 @@ use std::sync::atomic::Ordering;
 use tauri::{Emitter, Manager, RunEvent, WindowEvent};
 use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 
-/// Passed when Windows starts GameDeck at sign-in, so it stays out of the way.
+/// Passed when Windows starts ARCFORGE at sign-in, so it stays out of the way.
 const HIDDEN: &str = "--hidden";
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    // As administrator, GameDeck does one small thing for Sunshine and closes.
+    // As administrator, ARCFORGE does one small thing for Sunshine and closes.
     let args: Vec<String> = std::env::args().skip(1).collect();
     if let Some(code) = sunshine::file::run_as_helper(&args) {
         std::process::exit(code);
@@ -64,11 +64,11 @@ pub fn run() {
                 Err(err) => {
                     app.dialog()
                         .message(format!(
-                            "GameDeck could not open its library at\n{}\n\n{err}\n\nIf the file is \
+                            "ARCFORGE could not open its library at\n{}\n\n{err}\n\nIf the file is \
                              damaged, move it aside and restart to begin a fresh library.",
                             db_path.display()
                         ))
-                        .title("GameDeck cannot start")
+                        .title("ARCFORGE cannot start")
                         .kind(MessageDialogKind::Error)
                         .blocking_show();
                     return Err(Box::new(err));
@@ -171,7 +171,7 @@ pub fn run() {
             commands::steam_action,
         ])
         .build(tauri::generate_context!())
-        .expect("GameDeck failed to start")
+        .expect("ARCFORGE failed to start")
         .run(|app, event| {
             if let RunEvent::Exit = event {
                 if let Some(state) = app.try_state::<AppState>() {

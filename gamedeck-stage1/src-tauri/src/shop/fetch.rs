@@ -12,7 +12,7 @@ const LARGEST_ANSWER: usize = 8 * 1024 * 1024;
 const FORGET_AFTER: Duration = Duration::from_secs(14 * 24 * 3600);
 
 pub const LISTS: Duration = Duration::from_secs(45 * 60);
-pub const PAGES: Duration = Duration::from_secs(24 * 3600);
+pub const PAGES: Duration = Duration::from_secs(6 * 3600);
 
 pub struct Shop {
     client: Option<reqwest::Client>,

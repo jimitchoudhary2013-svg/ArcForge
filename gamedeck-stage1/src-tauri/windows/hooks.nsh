@@ -1,0 +1,49 @@
+; ARCFORGE used to be called GameDeck. The library lives in a folder of its own
+; that both share, so moving over means: close the old one, remove its program
+; files, and keep "start with Windows" if it was on.
+
+!define OLD_NAME "GameDeck"
+!define OLD_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${OLD_NAME}"
+!define RUN_KEY "Software\Microsoft\Windows\CurrentVersion\Run"
+
+Var OldFolder
+Var OldStart
+Var OldStartForAll
+
+!macro NSIS_HOOK_PREINSTALL
+  ReadRegStr $OldFolder HKCU "${OLD_KEY}" "InstallLocation"
+  ; Written with quotes around it.
+  StrCpy $R1 $OldFolder 1
+  StrCmp $R1 '"' 0 +2
+    StrCpy $OldFolder $OldFolder -1 1
+  ReadRegStr $OldStart HKCU "${RUN_KEY}" "${OLD_NAME}"
+  ; Written there when the app ran as administrator.
+  ReadRegStr $OldStartForAll HKLM "${RUN_KEY}" "${OLD_NAME}"
+
+  ${If} $OldFolder != ""
+  ${AndIf} ${FileExists} "$OldFolder\uninstall.exe"
+    ; Windows cannot replace a program that is running. The old one saves
+    ; playtime every half minute.
+    nsExec::Exec 'taskkill /IM gamedeck.exe'
+    Pop $R1
+    Sleep 1500
+    nsExec::Exec 'taskkill /F /IM gamedeck.exe'
+    Pop $R1
+    ; "_?=" makes it wait until it is done. Silent, it leaves the library alone.
+    ExecWait '"$OldFolder\uninstall.exe" /S _?=$OldFolder' $R1
+    Delete "$OldFolder\uninstall.exe"
+    RMDir "$OldFolder"
+  ${EndIf}
+!macroend
+
+!macro NSIS_HOOK_POSTINSTALL
+  ${If} $OldStart != ""
+    WriteRegStr HKCU "${RUN_KEY}" "${PRODUCTNAME}" '"$INSTDIR\${MAINBINARYNAME}.exe" --hidden'
+    DeleteRegValue HKCU "${RUN_KEY}" "${OLD_NAME}"
+  ${EndIf}
+  ${If} $OldStartForAll != ""
+    ; Does nothing without the rights for it.
+    WriteRegStr HKLM "${RUN_KEY}" "${PRODUCTNAME}" '"$INSTDIR\${MAINBINARYNAME}.exe" --hidden'
+    DeleteRegValue HKLM "${RUN_KEY}" "${OLD_NAME}"
+  ${EndIf}
+!macroend

@@ -1,8 +1,8 @@
 [package]
 name = "gamedeck"
-version = "0.2.0"
-description = "GameDeck - local and streamed game launcher"
-authors = ["GameDeck"]
+version = "0.3.0"
+description = "ARCFORGE"
+authors = ["ARCFORGE"]
 edition = "2021"
 rust-version = "1.97"
 

@@ -15,7 +15,8 @@ export function readPreference(): ThemePreference {
   } catch {
     // Private mode or a wiped profile: fall through to the default.
   }
-  return "system";
+  // Artwork glows on dark, so that is what it starts with.
+  return "dark";
 }
 
 export function applyTheme(preference: ThemePreference): void {

@@ -6,7 +6,17 @@ import { contrast, mainColour, tint } from "../src/lib/colour.ts";
 import type { Colour } from "../src/lib/colour.ts";
 import { matchScore } from "../src/lib/search.ts";
 import type { GameView } from "../src/lib/types.ts";
-import { bannerGame, isInView, ownTags, sortGames, withFavorite } from "../src/lib/views.ts";
+import { compare, formatPrice, gigabytes, hasStarted, isOver, until } from "../src/lib/store.ts";
+import type { StoreItem } from "../src/lib/types.ts";
+import {
+  bannerGame,
+  isInView,
+  missed,
+  neverPlayed,
+  ownTags,
+  sortGames,
+  withFavorite,
+} from "../src/lib/views.ts";
 
 test("playtime never shows sixty minutes", () => {
   assert.equal(formatPlaytime(7199), "1 h 59 m");
@@ -123,10 +133,65 @@ test("sorting never changes the list it was given", () => {
   assert.deepEqual(games.map((entry) => entry.id), [1, 2]);
 });
 
-test("time played before GameDeck is not made up", () => {
+test("time played before ARCFORGE is not made up", () => {
   const now = new Date(2026, 11, 28, 9);
   const yesterday = new Date(2026, 11, 27, 20).getTime() / 1000;
   assert.equal(formatPlayed(0, null, now), null);
   assert.equal(formatPlayed(0, yesterday, now), "Played yesterday");
   assert.equal(formatPlayed(5400, yesterday, now), "1 h 30 m, yesterday");
+});
+
+const offer = (more: Partial<StoreItem>): StoreItem => ({
+  store: "epic", id: "1", title: "Sample", wide: [], tall: [], price: null, free: true,
+  about: null, startsAt: null, endsAt: null, url: "", ...more,
+});
+
+test("a giveaway counts down and is gone when it is over", () => {
+  const now = Date.parse("2026-12-28T12:00:00Z");
+  assert.equal(until("2026-12-28T16:30:00Z", now), "4 h");
+  assert.equal(until("2026-12-28T12:20:00Z", now), "20 min");
+  assert.equal(until("2027-01-02T12:00:00Z", now), "5 days");
+  assert.equal(until("2026-12-28T11:00:00Z", now), null);
+  assert.equal(until("nonsense", now), null);
+  assert.ok(isOver(offer({ endsAt: "2026-12-28T11:59:00Z" }), now));
+  assert.ok(!isOver(offer({ endsAt: null }), now));
+  assert.ok(!hasStarted(offer({ startsAt: "2026-12-28T16:00:00Z" }), now));
+});
+
+test("prices keep the store's currency", () => {
+  assert.match(formatPrice({ cents: 129900, currency: "INR" }), /1,?299/);
+  assert.match(formatPrice({ cents: 1799, currency: "EUR" }), /17[.,]99/);
+});
+
+test("a PC is only judged on what can be compared", () => {
+  assert.equal(gigabytes("512 MB"), 0.5);
+  assert.equal(gigabytes("1 TB available space"), 1024);
+  assert.equal(gigabytes("Any"), null);
+  const needs = [
+    { what: "Memory", value: "16 GB RAM" },
+    { what: "Storage", value: "85 GB available space" },
+    { what: "Graphics", value: "GTX 1060 with 6 GB of memory" },
+    { what: "Processor", value: "Core i5" },
+  ];
+  const pc = { memoryGb: 15.8, freeGb: 40, drive: "C:", processor: "Core i7" };
+  assert.deepEqual(
+    compare(needs, pc).map((check) => check.verdict),
+    ["fine", "short", "unknown", "unknown"],
+  );
+  // Nothing is claimed about a PC that could not be looked at.
+  assert.ok(compare(needs, null).every((check) => check.verdict === "unknown" && !check.has));
+});
+
+test("home only suggests games that are really here", () => {
+  const now = 2_000_000_000;
+  const all = [
+    { id: 1, ready: true, lastPlayedAt: null, addedAt: 5, sortTitle: "a" },
+    { id: 2, ready: false, lastPlayedAt: null, addedAt: 9, sortTitle: "b" },
+    { id: 3, ready: true, hidden: true, lastPlayedAt: null, addedAt: 9, sortTitle: "c" },
+    { id: 4, ready: true, lastPlayedAt: now - 40 * 86_400, playtimeS: 10, sortTitle: "d" },
+    { id: 5, ready: true, lastPlayedAt: now - 90 * 86_400, playtimeS: 99, sortTitle: "e" },
+    { id: 6, ready: true, lastPlayedAt: now - 60, playtimeS: 999, sortTitle: "f" },
+  ] as GameView[];
+  assert.deepEqual(neverPlayed(all).map((game) => game.id), [1]);
+  assert.deepEqual(missed(all, now).map((game) => game.id), [5, 4]);
 });

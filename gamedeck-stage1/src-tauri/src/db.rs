@@ -39,7 +39,7 @@ pub async fn connect(db_path: &Path) -> AppResult<SqlitePool> {
 }
 
 /// sqlx refuses to open a library if a migration it already applied has
-/// changed, and it compares byte for byte. The first GameDeck build checked
+/// changed, and it compares byte for byte. The first ARCFORGE build checked
 /// these files out with Windows line endings, so the same migration can have
 /// two checksums. Treat those as equal; any other change is still refused.
 async fn ignore_line_ending_differences(pool: &SqlitePool) -> AppResult<()> {

@@ -204,3 +204,43 @@ export const SpinnerIcon = ({ className }: IconProps) => (
     <path d="M12 4a8 8 0 1 1-8 8" />
   </Svg>
 );
+
+export const HomeIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M4 11.5 12 5l8 6.5V18a2 2 0 0 1-2 2h-3.5v-5h-5v5H6a2 2 0 0 1-2-2z" />
+  </Svg>
+);
+
+export const CompassIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <circle cx="12" cy="12" r="8.5" />
+    <path d="m15.5 8.5-2 5-5 2 2-5z" fill="currentColor" />
+  </Svg>
+);
+
+export const DownloadIcon = AwayIcon;
+
+export const SoundIcon = ({ off, ...p }: IconProps & { off?: boolean }) => (
+  <Svg {...p}>
+    <path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" fill="currentColor" />
+    {off ? <path d="m16 9.5 5 5M21 9.5l-5 5" /> : <path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11" />}
+  </Svg>
+);
+
+export const BackIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M14.5 5.5 8 12l6.5 6.5" />
+  </Svg>
+);
+
+export const NextIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M9.5 5.5 16 12l-6.5 6.5" />
+  </Svg>
+);
+
+export const GiftIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M4 10h16v3H4zM5.5 13v7h13v-7M12 10v10M12 10C9 10 7 8.600 7 7a2 2 0 0 1 4-.5c.4 1 1 3.500 1 3.500s.6-2.500 1-3.500A2 2 0 0 1 17 7c0 1.600-2 3-5 3z" />
+  </Svg>
+);

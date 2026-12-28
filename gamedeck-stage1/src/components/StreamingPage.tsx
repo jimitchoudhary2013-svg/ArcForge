@@ -27,8 +27,8 @@ export function StreamingPage({
 
   return (
     <div className="max-w-3xl pb-10">
-      <h1 className="title text-3xl text-ink-1">Play on your TV</h1>
-      <p className="mt-2 max-w-prose text-[15px] leading-relaxed text-ink-2">
+      <h1 className="shout text-[clamp(2.8rem,7vw,6rem)] text-ink-1">Play on your TV</h1>
+      <p className="mt-5 max-w-prose text-[15px] leading-relaxed text-ink-2">
         Your PC runs the game and sends the picture to a TV, phone, tablet or another PC.
         Sunshine does the sending, Moonlight does the receiving. Both are free.
       </p>
@@ -122,7 +122,7 @@ function Sunshine({
     <div className="space-y-5">
       <Switch
         label="Add my games to Moonlight automatically"
-        hint="Everything in your library shows up in Moonlight with its cover, and new games follow by themselves. To leave one out, open its details here."
+        hint="Everything in your library shows up in Moonlight with its cover, and new games follow by themselves. To leave one out, press Edit on its page."
         checked={switching ?? sunshine.automatic}
         disabled={busy}
         onChange={(on) => {
@@ -242,7 +242,7 @@ function Sunshine({
 }
 
 /**
- * Signing in lets GameDeck talk to Sunshine directly. It works without, but
+ * Signing in lets ARCFORGE talk to Sunshine directly. It works without, but
  * then Windows asks for permission every time.
  */
 function SignIn({

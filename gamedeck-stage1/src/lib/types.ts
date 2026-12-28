@@ -40,7 +40,7 @@ export interface GameView {
   exeExists: boolean;
   /** Can Play work right now? */
   ready: boolean;
-  /** The launcher that starts it, by name. Null when GameDeck runs the file. */
+  /** The launcher that starts it, by name. Null when ARCFORGE runs the file. */
   startsWith: string | null;
   /** The user chose to skip that launcher and run the file. */
   startDirectly: boolean;
@@ -149,6 +149,111 @@ export interface SunshineStatus {
   streamingNow: boolean;
 }
 
+// Discover. Mirrors `shop` in the Rust backend.
+
+export interface StorePrice {
+  cents: number;
+  wasCents: number;
+  percentOff: number;
+  currency: string;
+}
+
+export interface StoreItem {
+  store: "steam" | "epic" | "gog";
+  id: string;
+  title: string;
+  /** Best first; the next one is tried when a picture is not there. */
+  wide: string[];
+  tall: string[];
+  /** Null when the store did not say, which is not the same as free. */
+  price: StorePrice | null;
+  free: boolean;
+  about: string | null;
+  startsAt: string | null;
+  endsAt: string | null;
+  url: string;
+}
+
+export interface StoreShelf {
+  items: StoreItem[];
+  more: boolean;
+  /** The store could not be reached: this is what it said last time. */
+  old: boolean;
+}
+
+export type StoreAsk =
+  | { kind: "trending" }
+  | { kind: "new" }
+  | { kind: "sale" }
+  | { kind: "free" }
+  | { kind: "demos" }
+  | { kind: "epicFree" }
+  | { kind: "gogFree" }
+  | { kind: "tag"; id: number; free: boolean }
+  | { kind: "search"; words: string };
+
+export interface StoreNeed {
+  what: string;
+  value: string;
+}
+
+export interface StorePage {
+  id: string;
+  title: string;
+  about: string;
+  header: string | null;
+  background: string | null;
+  screenshots: { small: string; large: string }[];
+  genres: string[];
+  features: string[];
+  developers: string[];
+  publishers: string[];
+  released: string | null;
+  comingSoon: boolean;
+  free: boolean;
+  price: StorePrice | null;
+  runsOnWindows: boolean;
+  minimum: StoreNeed[];
+  recommended: StoreNeed[];
+  kind: string;
+  url: string;
+}
+
+export interface ThisPc {
+  memoryGb: number | null;
+  freeGb: number | null;
+  drive: string | null;
+  processor: string | null;
+}
+
+// Mirrors `downloads`: only what Steam's own files say.
+
+export type DownloadState =
+  | "askingInSteam"
+  | "notStarted"
+  | "waiting"
+  | "downloading"
+  | "paused"
+  | "finishing"
+  | "installed";
+
+export interface Download {
+  appId: string;
+  title: string;
+  state: DownloadState;
+  update: boolean;
+  done: number;
+  /** 0 while Steam has not said how much there is. */
+  total: number;
+  problem: number | null;
+  askedHere: boolean;
+}
+
+export interface Downloads {
+  steamInstalled: boolean;
+  downloads: Download[];
+}
+
 /** Shape every rejected command carries. */
 export interface BackendError {
   kind:
@@ -163,6 +268,8 @@ export interface BackendError {
     | "launch"
     | "sunshine"
     | "unknown_game"
+    | "no_steam"
+    | "discover_off"
     | "already_running";
   message: string;
 }

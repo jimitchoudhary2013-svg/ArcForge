@@ -5,7 +5,7 @@
 //! empty?". That survives launchers that exit and leave the real game behind.
 //!
 //! The job deliberately does not use `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`:
-//! quitting GameDeck must never close a game someone is playing.
+//! quitting ARCFORGE must never close a game someone is playing.
 
 use super::{join_args, LaunchError, ProcessGroup, SpawnRequest, ERROR_NO_ASSOCIATION};
 use std::os::windows::io::AsRawHandle;
@@ -187,7 +187,7 @@ impl ProcessGroup for ElevatedGroup {
         if unsafe { TerminateProcess(self.process.0, 1) } != 0 {
             return Ok(());
         }
-        // Expected unless GameDeck is elevated too: ask Windows for permission.
+        // Expected unless ARCFORGE is elevated too: ask Windows for permission.
         // SAFETY: the handle is open.
         let pid = unsafe { GetProcessId(self.process.0) };
         let taskkill = std::env::var("SystemRoot")

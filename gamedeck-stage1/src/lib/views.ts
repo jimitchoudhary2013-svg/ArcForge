@@ -1,6 +1,18 @@
-import type { GameView } from "./types";
+import type { GameView, StoreAsk, StoreItem } from "./types";
 
-/** What the main area shows. */
+/** Where the user is. */
+export type Place =
+  | { kind: "home" }
+  | { kind: "library" }
+  | { kind: "game"; id: number }
+  | { kind: "discover" }
+  | { kind: "browse"; title: string; ask: StoreAsk }
+  | { kind: "store"; item: StoreItem }
+  | { kind: "downloads" }
+  | { kind: "streaming" }
+  | { kind: "settings" };
+
+/** Which part of the library is shown. */
 export type View =
   | { kind: "library" }
   | { kind: "favorites" }
@@ -8,9 +20,7 @@ export type View =
   | { kind: "launcher"; id: string }
   | { kind: "own" }
   | { kind: "away" }
-  | { kind: "hidden" }
-  | { kind: "streaming" }
-  | { kind: "settings" };
+  | { kind: "hidden" };
 
 export type SortKey = "lastPlayed" | "title" | "playtime" | "size" | "added";
 
@@ -92,4 +102,24 @@ export function bannerGame(
     .filter((game) => game.lastPlayedAt !== null && game.ready)
     .sort((a, b) => (b.lastPlayedAt ?? 0) - (a.lastPlayedAt ?? 0));
   return playing[0] ?? played[0] ?? null;
+}
+
+/** In the library, installed, and never once started. */
+export function neverPlayed(games: GameView[]): GameView[] {
+  return games
+    .filter((game) => !game.hidden && game.ready && game.lastPlayedAt === null)
+    .sort((a, b) => b.addedAt - a.addedAt || a.sortTitle.localeCompare(b.sortTitle));
+}
+
+/** Liked enough to play for a while, but not for a month. Most played first. */
+export function missed(games: GameView[], now = Date.now() / 1000): GameView[] {
+  return games
+    .filter(
+      (game) =>
+        !game.hidden &&
+        game.ready &&
+        game.lastPlayedAt !== null &&
+        now - game.lastPlayedAt >= RECENT_DAYS * 86_400,
+    )
+    .sort((a, b) => b.playtimeS - a.playtimeS || a.sortTitle.localeCompare(b.sortTitle));
 }

@@ -1,4 +1,4 @@
-# Gives a clean Windows machine something for GameDeck to find: invented games,
+# Gives a clean Windows machine something for ARCFORGE to find: invented games,
 # laid out the way Steam, Epic and GOG really store theirs. The "games" only
 # sleep. Meant for the throwaway machines of GitHub Actions, never for a real PC:
 # it writes to the registry and to Program Files.
@@ -24,7 +24,9 @@ using System.Diagnostics; using System.IO; using System.Threading;
 static class Steam {
   static void Main(string[] args) {
     const string start = "steam://rungameid/";
-    if (args.Length == 0 || !args[0].StartsWith(start)) { Thread.Sleep(600000); return; }
+    if (args.Length == 0) { Thread.Sleep(600000); return; }
+    // Anything else it is asked, such as installing, is only noted down.
+    if (!args[0].StartsWith(start)) { File.AppendAllText(@"C:\Steam\stand-in\asked.txt", args[0] + "\n"); return; }
     Thread.Sleep(3000);
     Process.Start(File.ReadAllText(@"C:\Steam\stand-in\" + args[0].Substring(start.Length).Trim('/') + ".txt"));
   }

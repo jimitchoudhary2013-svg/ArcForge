@@ -73,7 +73,7 @@ pub struct GameView {
     /// Can Play work? A game from a launcher needs its folder, any other game
     /// its file.
     pub ready: bool,
-    /// The launcher that starts it, by name. `None`: GameDeck runs the file.
+    /// The launcher that starts it, by name. `None`: ARCFORGE runs the file.
     pub starts_with: Option<String>,
     /// The user chose to skip that launcher and run the file.
     pub start_directly: bool,

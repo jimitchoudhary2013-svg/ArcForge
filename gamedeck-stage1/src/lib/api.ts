@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import type {
+  Downloads,
   GameUpdate,
   GameView,
   Launcher,
@@ -8,11 +9,19 @@ import type {
   ScanFolder,
   SearchProgress,
   SearchReport,
+  StoreAsk,
+  StorePage,
+  StoreShelf,
   StreamingStatus,
+  ThisPc,
 } from "./types";
 
 /** The yes/no settings the window may change directly. */
-export type Switch = "find_games_automatically" | "download_covers" | "close_to_tray";
+export type Switch =
+  | "find_games_automatically"
+  | "download_covers"
+  | "close_to_tray"
+  | "discover_online";
 
 /**
  * The entire backend surface. Nothing else in the frontend calls `invoke`, so
@@ -93,6 +102,35 @@ export const api = {
 
   openInstallFolder: (gameId: number) =>
     invoke<void>("open_install_folder", { gameId }),
+
+  // Discover
+
+  storeShelf: (ask: StoreAsk, page = 0) => invoke<StoreShelf>("store_shelf", { ask, page }),
+
+  storePage: (appId: string) => invoke<StorePage>("store_page", { appId }),
+
+  thisPc: () => invoke<ThisPc>("this_pc"),
+
+  /** Only Steam's, Epic's and GOG's own store pages. */
+  openStorePage: (url: string) => invoke<void>("open_store_page", { url }),
+
+  /** The official download page of Steam, Epic or GOG. */
+  getLauncher: (launcherId: string) => invoke<void>("get_launcher", { launcherId }),
+
+  // Downloads
+
+  /** Steam takes over from here: it asks where, checks the account and downloads. */
+  installFromSteam: (appId: string, title: string) =>
+    invoke<Downloads>("install_from_steam", { appId, title }),
+
+  listDownloads: () => invoke<Downloads>("list_downloads"),
+
+  forgetDownload: (appId: string) => invoke<Downloads>("forget_download", { appId }),
+
+  openSteamDownloads: () => invoke<void>("open_steam_downloads"),
+
+  steamAction: (gameId: number, action: "store" | "check" | "uninstall") =>
+    invoke<void>("steam_action", { gameId, action }),
 
   // Streaming
 

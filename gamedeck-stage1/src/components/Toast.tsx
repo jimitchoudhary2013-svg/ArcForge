@@ -18,7 +18,7 @@ export function Toast({ message, tone, onDismiss }: ToastProps) {
   return (
     <div
       role={tone === "error" ? "alert" : "status"}
-      className={`pointer-events-auto flex max-w-md items-start gap-3 rounded-card border px-4 py-3 shadow-xl ${
+      className={`pointer-events-auto flex max-w-md items-start gap-3 page-in rounded-2xl border px-4 py-3 shadow-2xl ${
         tone === "error"
           ? "border-danger/40 bg-surface-1 text-ink-1"
           : "border-line bg-surface-1 text-ink-1"

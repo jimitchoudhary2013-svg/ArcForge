@@ -1,30 +1,33 @@
 @import "tailwindcss";
 @import "@fontsource-variable/archivo/wdth.css";
 
-/* Class-based dark mode: the app sets `.dark` on <html> itself so that
-   "follow the system setting" stays our decision rather than the browser's. */
+/* Class-based dark mode: the app sets `.dark` on <html> itself so that the
+   choice of colours stays ours rather than the browser's. */
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  /* Light theme is the default set; `.dark` below overrides the same names.
-     Surfaces stay neutral on purpose: the covers bring the colour. */
-  --color-surface-0: #f3f4f7;
+  /* Light is the default set; `.dark` below overrides the same names. */
+  --color-surface-0: #f4f1fb;
   --color-surface-1: #ffffff;
-  --color-surface-2: #e9ebf1;
-  --color-surface-3: #dadee8;
-  --color-ink-1: #14171f;
-  --color-ink-2: #4b5262;
-  --color-ink-3: #6b7385;
-  --color-line: #d5d9e4;
-  --color-accent: #1f5fd0;
+  --color-surface-2: #e9e3f6;
+  --color-surface-3: #d9d0ee;
+  --color-ink-1: #1a1030;
+  --color-ink-2: #51466b;
+  --color-ink-3: #6f6589;
+  --color-line: #d8cfeb;
+  --color-accent: #6d2cf0;
   --color-on-accent: #ffffff;
-  --color-danger: #b92b27;
-  --color-good: #0f7348;
-  --color-warn: #8a5a00;
+  --color-spark: #006f80;
+  --color-hot: #c0208a;
+  --color-danger: #b3203f;
+  --color-good: #0b7050;
+  --color-warn: #8a5400;
 
-  --radius-card: 0.625rem;
+  --radius-card: 0.9rem;
   --font-sans: "Segoe UI Variable Text", "Segoe UI", "Inter", system-ui, sans-serif;
   --font-title: "Archivo Variable", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+
+  --ease-arc: cubic-bezier(0.2, 0.9, 0.25, 1);
 }
 
 :root {
@@ -33,19 +36,22 @@
 
 .dark {
   color-scheme: dark;
-  --color-surface-0: #101218;
-  --color-surface-1: #171a22;
-  --color-surface-2: #20242e;
-  --color-surface-3: #2c313e;
-  --color-ink-1: #eceef4;
-  --color-ink-2: #a4abbb;
-  --color-ink-3: #7d8597;
-  --color-line: #292e3a;
-  --color-accent: #7aa7ff;
-  --color-on-accent: #0a0d14;
-  --color-danger: #ff7a70;
-  --color-good: #57d59b;
-  --color-warn: #f0b94a;
+  --color-surface-0: #0b0616;
+  --color-surface-1: #150d27;
+  --color-surface-2: #20153a;
+  --color-surface-3: #32234f;
+  --color-ink-1: #f5f1ff;
+  --color-ink-2: #b9aed2;
+  --color-ink-3: #9085ad;
+  --color-line: #2c1f49;
+  --color-accent: #a274ff;
+  --color-on-accent: #0f0620;
+  /* The arc: only for things that are live right now. */
+  --color-spark: #7df6ff;
+  --color-hot: #ff6acb;
+  --color-danger: #ff7d8f;
+  --color-good: #5fe3b0;
+  --color-warn: #ffc164;
 }
 
 html,
@@ -59,12 +65,19 @@ body {
   overflow: hidden;
 }
 
-/* Titles are set wide, like the lettering on a box. */
+/* Titles are heavy and wide, like the lettering on a box. */
 .title {
   font-family: var(--font-title);
-  font-stretch: 112%;
-  font-weight: 680;
-  letter-spacing: -0.012em;
+  font-stretch: 118%;
+  font-weight: 780;
+  letter-spacing: -0.018em;
+}
+.shout {
+  font-family: var(--font-title);
+  font-stretch: 125%;
+  font-weight: 880;
+  letter-spacing: -0.035em;
+  line-height: 0.92;
 }
 
 :focus {
@@ -74,24 +87,166 @@ body {
 .focusable:focus-visible,
 .focusable[data-focused="true"] {
   outline: 2px solid var(--color-accent);
-  outline-offset: 2px;
+  outline-offset: 3px;
 }
 
-/* On a cover the ring needs to stand out from any picture. */
+/* On artwork the ring needs to stand out from any picture. */
 .focusable-on-art:focus-visible {
   outline: 2px solid #fff;
   outline-offset: -4px;
   box-shadow: inset 0 0 0 6px rgb(0 0 0 / 0.55);
 }
 
+.arc-cut {
+  clip-path: url(#arc-cut);
+}
+
+/* The one loud button. */
+.charged {
+  background: linear-gradient(100deg, #8a4bff, #b04dff 55%, #ff4fc3);
+  color: #fff;
+  box-shadow: 0 10px 34px -12px #a04dff;
+  transition: transform 160ms var(--ease-arc), box-shadow 160ms, filter 160ms;
+}
+.charged:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0 16px 44px -12px #c05cff;
+  filter: brightness(1.08);
+}
+.charged:active:not(:disabled) {
+  transform: translateY(0) scale(0.98);
+}
+
+.glass {
+  background: rgb(255 255 255 / 0.12);
+  color: #fff;
+  backdrop-filter: blur(14px);
+  transition: background 160ms, transform 160ms var(--ease-arc);
+}
+.glass:hover:not(:disabled) {
+  background: rgb(255 255 255 / 0.22);
+}
+
+/* A tile lifts and picks up its own light. */
+.lifts {
+  transition: transform 260ms var(--ease-arc), box-shadow 260ms;
+}
+.group:hover .lifts,
+.group:focus-within .lifts,
+.lifts:hover {
+  transform: translateY(-5px) scale(1.018);
+  box-shadow: 0 22px 44px -20px var(--glow, #8a4bff);
+}
+
+@keyframes page-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+.page-in {
+  animation: page-in 340ms var(--ease-arc) both;
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+.fade-in {
+  animation: fade-in 600ms ease both;
+}
+@keyframes hero-in {
+  from {
+    opacity: 0;
+    transform: scale(1.05);
+  }
+}
+.hero-in {
+  animation: hero-in 900ms var(--ease-arc) both;
+}
+@keyframes shimmer {
+  50% {
+    opacity: 0.45;
+  }
+}
+.loading {
+  background: var(--color-surface-2);
+  animation: shimmer 1.4s ease-in-out infinite;
+}
+
+/* Slow light behind everything. Only transforms move, so it costs nothing to
+   speak of, and it stands still while a game is running. */
+@keyframes drift-a {
+  50% {
+    transform: translate3d(9vw, 7vh, 0) scale(1.15);
+  }
+}
+@keyframes drift-b {
+  50% {
+    transform: translate3d(-10vw, -8vh, 0) scale(1.1);
+  }
+}
+.ambient > div {
+  position: absolute;
+  border-radius: 9999px;
+  animation: drift-a 34s ease-in-out infinite;
+}
+.ambient > div + div {
+  animation-name: drift-b;
+  animation-duration: 42s;
+}
+.ambient[data-still="true"] > div {
+  animation-play-state: paused;
+}
+
+/* The current running along something that is live. */
+@keyframes current {
+  to {
+    background-position: -200% 0;
+  }
+}
+.current {
+  background: linear-gradient(90deg, #8a4bff, #7df6ff, #ff4fc3, #8a4bff) 0 0 / 200% 100%;
+  animation: current 2.4s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+  }
+  .ambient > div {
+    animation: none !important;
+  }
+}
+
 /* Drawn by us so it matches both themes. */
 .select {
   appearance: none;
   padding-right: 2rem;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%237f8ba0' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239085ad' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 0.6rem center;
   background-size: 1rem;
+}
+
+/* Rows that scroll sideways. */
+.row {
+  display: flex;
+  gap: 1.1rem;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+}
+.row::-webkit-scrollbar {
+  display: none;
+}
+.row > * {
+  scroll-snap-align: start;
+  flex-shrink: 0;
 }
 
 ::-webkit-scrollbar {
