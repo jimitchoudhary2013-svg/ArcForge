@@ -1,11 +1,16 @@
 //! Every entry point the frontend can call. These are the only way the UI
 //! reaches the filesystem, the database or any process.
 
+use crate::art;
 use crate::error::{AppError, AppResult};
-use crate::launcher::{self, GameStatus, SpawnRequest};
+use crate::launcher::{self, Ask, AskRequest, GameStatus, LaunchedGame, SpawnRequest};
+use crate::library::{self, blocking};
 use crate::models::*;
-use crate::queries;
+use crate::pc::Pc;
+use crate::queries::{self, imports, streaming as choices};
 use crate::state::{AppState, RunningEntry};
+use crate::stores::{StartWith, Store};
+use crate::streaming;
 use crate::util::{now_unix, split_args};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -14,12 +19,16 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, State};
 
+pub const CLOSE_TO_TRAY: &str = "close_to_tray";
+
 const POLL_INTERVAL: Duration = Duration::from_secs(2);
 const PRE_LAUNCH_TIMEOUT: Duration = Duration::from_secs(20);
 /// How much playtime can be lost if the PC dies.
 const SAVE_EVERY_S: i64 = 30;
 const KILL_CHECKS: u32 = 20;
 const KILL_CHECK_INTERVAL: Duration = Duration::from_millis(250);
+/// Tells the window a session only ended to make room for the next one.
+const STARTED_AGAIN: &str = "started_again";
 
 // ------------------------------------------------------------- library
 
@@ -71,7 +80,10 @@ pub async fn delete_game(state: State<'_, AppState>, game_id: i64) -> AppResult<
             "Stop the game before removing it from the library.",
         ));
     }
-    queries::delete_game(&state.pool, game_id).await
+    imports::remove_game(&state.pool, game_id).await?;
+    // It should not linger on the TV either.
+    let _ = streaming::update_quietly(&state).await;
+    Ok(())
 }
 
 #[tauri::command]
@@ -79,7 +91,234 @@ pub async fn list_tags(state: State<'_, AppState>) -> AppResult<Vec<String>> {
     queries::all_tags(&state.pool).await
 }
 
+/// Uses a picture from this PC as the cover. Blank goes back to none, and the
+/// next search fills in the launcher's own.
+#[tauri::command]
+pub async fn set_cover(
+    state: State<'_, AppState>,
+    game_id: i64,
+    picture: String,
+) -> AppResult<GameView> {
+    let cover_path = if picture.is_empty() {
+        String::new()
+    } else {
+        blocking(move || {
+            art::read_file(Path::new(&picture))
+                .and_then(|bytes| art::save(art::Kind::Cover, &bytes))
+        })
+        .await?
+        .map_err(AppError::user)?
+        .display()
+        .to_string()
+    };
+    let patch = GameUpdate {
+        cover_path: Some(cover_path),
+        ..Default::default()
+    };
+    queries::update_game(&state.pool, game_id, patch).await?;
+    queries::get_game(&state.pool, game_id).await
+}
+
+/// Start a launcher's game from its own file instead of through the launcher.
+#[tauri::command]
+pub async fn set_start_directly(
+    state: State<'_, AppState>,
+    game_id: i64,
+    direct: bool,
+) -> AppResult<GameView> {
+    imports::set_direct_start(&state.pool, game_id, direct).await?;
+    queries::get_game(&state.pool, game_id).await
+}
+
+// ------------------------------------------------------------- finding games
+
+#[tauri::command]
+pub async fn find_games(app: AppHandle) -> AppResult<library::Report> {
+    library::look(&app, true).await
+}
+
+#[tauri::command]
+pub async fn stop_finding(state: State<'_, AppState>) -> AppResult<()> {
+    state.scan.stop.store(true, Ordering::SeqCst);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn finding_progress(state: State<'_, AppState>) -> AppResult<library::Progress> {
+    let progress = state
+        .scan
+        .progress
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    Ok(progress.clone())
+}
+
+#[tauri::command]
+pub async fn list_launchers(state: State<'_, AppState>) -> AppResult<Vec<library::Launcher>> {
+    library::launchers(&state.pool).await
+}
+
+#[tauri::command]
+pub async fn include_launcher(
+    state: State<'_, AppState>,
+    launcher_id: String,
+    included: bool,
+) -> AppResult<Vec<library::Launcher>> {
+    library::include(&state.pool, known_store(&launcher_id)?, included).await?;
+    library::launchers(&state.pool).await
+}
+
+#[tauri::command]
+pub async fn open_launcher(launcher_id: String) -> AppResult<()> {
+    let store = known_store(&launcher_id)?;
+    let start = blocking(move || store.launcher(&Pc::this_one())).await?;
+    let gone = || AppError::user(format!("{} isn't installed on this PC.", store.name()));
+    let target = match start.ok_or_else(gone)? {
+        StartWith::Link(link) => link,
+        StartWith::Program { exe, .. } => exe.to_string_lossy().into_owned(),
+        StartWith::OwnFile => return Err(gone()),
+    };
+    blocking(move || launcher::open(&target, "")).await??;
+    Ok(())
+}
+
+fn known_store(id: &str) -> AppResult<Store> {
+    Store::from_id(id).ok_or_else(|| AppError::user("GameDeck doesn't know that launcher."))
+}
+
+#[tauri::command]
+pub async fn suggested_folders(state: State<'_, AppState>) -> AppResult<Vec<String>> {
+    let known = queries::list_scan_folders(&state.pool).await?;
+    let found = blocking(|| library::suggested_folders(&Pc::this_one())).await?;
+    Ok(found
+        .into_iter()
+        .filter(|path| {
+            !known
+                .iter()
+                .any(|folder| imports::path_key(&folder.path) == imports::path_key(path))
+        })
+        .collect())
+}
+
+#[tauri::command]
+pub async fn removed_game_count(state: State<'_, AppState>) -> AppResult<usize> {
+    Ok(imports::removed_games(&state.pool).await?.len())
+}
+
+/// Lets games come back that were removed from the library earlier.
+#[tauri::command]
+pub async fn restore_removed_games(state: State<'_, AppState>) -> AppResult<()> {
+    imports::forget_removed(&state.pool).await
+}
+
+// ------------------------------------------------------------- streaming
+
+#[tauri::command]
+pub async fn streaming_status(state: State<'_, AppState>) -> AppResult<streaming::Status> {
+    streaming::status(&state).await
+}
+
+/// The sign-in goes to Sunshine on this PC and to Windows Credential Manager,
+/// and nowhere else.
+#[tauri::command]
+pub async fn sign_in_to_sunshine(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    username: String,
+    password: String,
+) -> AppResult<streaming::Status> {
+    streaming::sign_in(&state, &username, &password).await?;
+    after_streaming_change(&app, &state).await
+}
+
+#[tauri::command]
+pub async fn sign_out_of_sunshine(state: State<'_, AppState>) -> AppResult<streaming::Status> {
+    streaming::sign_out(&state).await?;
+    streaming::status(&state).await
+}
+
+#[tauri::command]
+pub async fn set_sunshine_automatic(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    on: bool,
+) -> AppResult<streaming::Status> {
+    choices::set_automatic(&state.pool, on).await?;
+    // The choice is saved either way; what went wrong shows in the status.
+    let _ = streaming::update_quietly(&state).await;
+    after_streaming_change(&app, &state).await
+}
+
+#[tauri::command]
+pub async fn set_streamed(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    game_id: i64,
+    streamed: bool,
+) -> AppResult<streaming::Status> {
+    choices::choose(&state.pool, game_id, streamed).await?;
+    let _ = streaming::update_quietly(&state).await;
+    after_streaming_change(&app, &state).await
+}
+
+/// Saves waiting changes, showing Windows' administrator prompt if needed.
+#[tauri::command]
+pub async fn update_sunshine(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> AppResult<streaming::Status> {
+    streaming::update_now(&state).await?;
+    after_streaming_change(&app, &state).await
+}
+
+/// Ends any stream in progress. The window asks before calling this.
+#[tauri::command]
+pub async fn restart_sunshine(state: State<'_, AppState>) -> AppResult<streaming::Status> {
+    streaming::restart(&state).await?;
+    streaming::status(&state).await
+}
+
+#[tauri::command]
+pub async fn open_sunshine() -> AppResult<()> {
+    streaming::open_sunshine().await
+}
+
+#[tauri::command]
+pub async fn open_moonlight() -> AppResult<()> {
+    streaming::open_moonlight().await
+}
+
+async fn after_streaming_change(app: &AppHandle, state: &AppState) -> AppResult<streaming::Status> {
+    let _ = app.emit("library-changed", ());
+    streaming::status(state).await
+}
+
 // ------------------------------------------------------------- settings
+
+#[tauri::command]
+pub async fn starts_with_windows(app: AppHandle) -> AppResult<bool> {
+    use tauri_plugin_autostart::ManagerExt;
+    Ok(app.autolaunch().is_enabled().unwrap_or(false))
+}
+
+#[tauri::command]
+pub async fn start_with_windows(app: AppHandle, on: bool) -> AppResult<bool> {
+    use tauri_plugin_autostart::ManagerExt;
+    let startup = app.autolaunch();
+    let result = if on {
+        startup.enable()
+    } else {
+        startup.disable()
+    };
+    let now = startup.is_enabled().unwrap_or(false);
+    match result {
+        // Turning off what is already off is not worth an error.
+        Err(err) if now != on => Err(AppError::user(format!(
+            "Windows would not change that setting: {err}"
+        ))),
+        _ => Ok(now),
+    }
+}
 
 #[tauri::command]
 pub async fn get_settings(state: State<'_, AppState>) -> AppResult<HashMap<String, String>> {
@@ -88,6 +327,14 @@ pub async fn get_settings(state: State<'_, AppState>) -> AppResult<HashMap<Strin
 
 #[tauri::command]
 pub async fn set_setting(state: State<'_, AppState>, key: String, value: String) -> AppResult<()> {
+    // The rest of the settings have commands that check what they are given.
+    const PLAIN: &[&str] = &[CLOSE_TO_TRAY, library::AUTOMATIC, library::DOWNLOAD_ART];
+    if !PLAIN.contains(&key.as_str()) || !matches!(value.as_str(), "0" | "1") {
+        return Err(AppError::user("GameDeck doesn't know that setting."));
+    }
+    if key == CLOSE_TO_TRAY {
+        state.close_to_tray.store(value == "1", Ordering::SeqCst);
+    }
     queries::set_setting(&state.pool, &key, &value).await
 }
 
@@ -126,6 +373,7 @@ impl RunningEntry {
             started_at: self.started_at,
             exe_path: self.exe_path.clone(),
             waiting: self.waiting,
+            starting: self.starting,
         }
     }
 }
@@ -169,46 +417,18 @@ pub async fn launch_game(
         }
     };
     if let Some(entry) = previous {
-        end_session(&app, &state, game_id, entry, None, "exited").await;
+        end_session(&app, &state, game_id, entry, None, STARTED_AGAIN).await;
     }
 
-    let exe_path = view.primary_exe_path.clone().ok_or_else(|| {
-        AppError::user(format!(
-            "{} has no executable set. Open its details and choose one.",
-            view.game.title
-        ))
-    })?;
-
-    // Only ever launch what the library points at, never a raw scanned path.
-    if !Path::new(&exe_path).is_file() {
-        return Err(AppError::MissingExe {
-            title: view.game.title.clone(),
-            path: exe_path,
-        });
-    }
-
-    let working_dir = resolve_working_dir(&view, &exe_path);
-    let install_dir = view
-        .game
-        .install_path
-        .clone()
-        .map(PathBuf::from)
-        .or_else(|| Path::new(&exe_path).parent().map(|p| p.to_path_buf()));
+    let plan = how_to_start(&state, &view).await?;
+    let (exe_path, working_dir) = (plan.exe_path.clone(), plan.working_dir.clone());
 
     if let Some(cmd) = view.game.pre_launch_cmd.as_deref() {
         run_pre_launch(cmd, &working_dir).await?;
     }
 
-    let request = SpawnRequest {
-        exe: PathBuf::from(&exe_path),
-        args: split_args(&view.game.launch_args),
-        working_dir: working_dir.clone(),
-        elevated: view.game.run_as_admin,
-        install_dir,
-    };
-
     // The administrator prompt blocks until it is answered.
-    let mut game = tokio::task::block_in_place(|| launcher::launch(&request))?;
+    let mut game = tokio::task::block_in_place(|| plan.start())?;
 
     let session_id = match queries::start_session(&state.pool, game_id, &exe_path).await {
         Ok(id) => id,
@@ -218,35 +438,133 @@ pub async fn launch_game(
             return Err(err);
         }
     };
-    let started_at = now_unix();
 
-    state.running.lock().await.insert(
-        game_id,
-        RunningEntry {
-            session_id,
-            started_at,
-            title: view.game.title.clone(),
-            exe_path: exe_path.clone(),
-            waiting: false,
-            post_exit_cmd: view.game.post_exit_cmd.clone(),
-            working_dir,
-            game,
-        },
-    );
-
-    let payload = RunningGame {
-        game_id,
-        title: view.game.title.clone(),
+    let entry = RunningEntry {
         session_id,
-        started_at,
+        started_at: now_unix(),
+        title: view.game.title.clone(),
         exe_path,
         waiting: false,
+        starting: !game.was_seen(),
+        post_exit_cmd: view.game.post_exit_cmd.clone(),
+        working_dir,
+        game,
     };
+    let payload = entry.describe(game_id);
+    state.running.lock().await.insert(game_id, entry);
 
     watch_until_exit(app.clone(), game_id, session_id);
     let _ = app.emit("game-launched", payload.clone());
 
     Ok(payload)
+}
+
+/// Everything needed to start one game, checked before anything happens.
+struct LaunchPlan {
+    /// The game's own file, or "" while only its launcher knows it.
+    exe_path: String,
+    working_dir: PathBuf,
+    how: How,
+}
+
+enum How {
+    File(SpawnRequest),
+    Launcher(AskRequest),
+}
+
+impl LaunchPlan {
+    fn start(&self) -> Result<LaunchedGame, launcher::LaunchError> {
+        match &self.how {
+            How::File(request) => launcher::launch(request),
+            How::Launcher(request) => launcher::ask(request),
+        }
+    }
+}
+
+async fn how_to_start(state: &AppState, view: &GameView) -> AppResult<LaunchPlan> {
+    // A folder other games live in says nothing about which one is running.
+    let install_dir = match &view.game.install_path {
+        Some(folder) if !imports::is_shared_folder(&state.pool, view.game.id, folder).await? => {
+            Some(PathBuf::from(folder))
+        }
+        _ => None,
+    };
+
+    let store = Store::from_id(&view.game.source).filter(|_| !view.start_directly);
+    if let Some(store) = store {
+        let not_installed = || AppError::NotInstalled {
+            title: view.game.title.clone(),
+            launcher: store.name().to_string(),
+        };
+        let folder = PathBuf::from(view.game.install_path.clone().ok_or_else(not_installed)?);
+        let app_id = view.game.source_app_id.clone().unwrap_or_default();
+        let start = {
+            let folder = folder.clone();
+            blocking(move || {
+                folder
+                    .is_dir()
+                    .then(|| store.start(&Pc::this_one(), &app_id, &folder))
+            })
+            .await?
+        };
+        let start = start.ok_or_else(not_installed)?.ok_or_else(|| {
+            AppError::user(format!(
+                "{} starts through {}, which isn't installed any more. Install {1} again, or turn on \"Start without {1}\" in the game's details.",
+                view.game.title,
+                store.name()
+            ))
+        })?;
+        let ask = match start {
+            StartWith::OwnFile => None,
+            StartWith::Link(link) => Some(Ask::Link(link)),
+            StartWith::Program {
+                exe,
+                args,
+                open_first,
+            } => Some(Ask::Program {
+                exe,
+                args,
+                open_first,
+            }),
+        };
+        if let Some(ask) = ask {
+            return Ok(LaunchPlan {
+                exe_path: view.primary_exe_path.clone().unwrap_or_default(),
+                working_dir: folder,
+                how: How::Launcher(AskRequest {
+                    ask,
+                    exe: view.primary_exe_path.as_deref().map(PathBuf::from),
+                    install_dir,
+                }),
+            });
+        }
+    }
+
+    let exe_path = view.primary_exe_path.clone().ok_or_else(|| {
+        AppError::user(format!(
+            "{} has no file to start. Open its details and choose one.",
+            view.game.title
+        ))
+    })?;
+    // Only ever launch what the library points at, never a raw scanned path.
+    if !Path::new(&exe_path).is_file() {
+        return Err(AppError::MissingExe {
+            title: view.game.title.clone(),
+            path: exe_path,
+        });
+    }
+    let working_dir = resolve_working_dir(view, &exe_path);
+    Ok(LaunchPlan {
+        how: How::File(SpawnRequest {
+            exe: PathBuf::from(&exe_path),
+            args: split_args(&view.game.launch_args),
+            working_dir: working_dir.clone(),
+            elevated: view.game.run_as_admin,
+            install_dir,
+        }),
+        exe_path,
+        working_dir,
+    })
 }
 
 /// Marks a game as "being launched" until dropped.
@@ -325,10 +643,20 @@ fn watch_until_exit(app: AppHandle, game_id: i64, session_id: i64) {
             };
 
             match entry.game.poll() {
-                status @ (GameStatus::Running { .. } | GameStatus::Waiting) => {
+                status @ (GameStatus::Starting
+                | GameStatus::Running { .. }
+                | GameStatus::Waiting) => {
                     let waiting = status == GameStatus::Waiting;
-                    let changed = entry.waiting != waiting;
+                    let starting = status == GameStatus::Starting;
+                    let appeared = matches!(status, GameStatus::Running { .. })
+                        && (entry.starting || (entry.waiting && entry.game.played().is_zero()));
+                    if appeared {
+                        // The clock on screen counts the game, not the launcher.
+                        entry.started_at = now_unix();
+                    }
+                    let changed = entry.waiting != waiting || entry.starting != starting;
                     entry.waiting = waiting;
+                    entry.starting = starting;
                     let payload = changed.then(|| entry.describe(game_id));
                     let played = entry.game.played().as_secs() as i64;
                     drop(running);
@@ -368,16 +696,26 @@ async fn end_session(
 ) {
     let duration_s = entry.game.played().as_secs() as i64;
     let ended_at = now_unix() - entry.game.idle().as_secs() as i64;
-    if let Err(err) = queries::finish_session(
-        &state.pool,
-        entry.session_id,
-        ended_at,
-        duration_s,
-        exit_code,
-        reason,
-    )
-    .await
-    {
+    let (reason, saved) = if entry.game.was_seen() {
+        let saved = queries::finish_session(
+            &state.pool,
+            entry.session_id,
+            ended_at,
+            duration_s,
+            exit_code,
+            if reason == STARTED_AGAIN {
+                "exited"
+            } else {
+                reason
+            },
+        )
+        .await;
+        (reason, saved)
+    } else {
+        let saved = queries::discard_session(&state.pool, entry.session_id).await;
+        ("never_started", saved)
+    };
+    if let Err(err) = saved {
         // The progress saved while playing is recovered on the next start.
         eprintln!("could not close the play session: {err}");
     }
@@ -433,6 +771,10 @@ pub async fn quit_now(app: AppHandle) -> AppResult<()> {
 /// Last thing before the process ends: bank the time played so far.
 pub async fn close_open_sessions(state: &AppState) {
     for (_, entry) in state.running.lock().await.drain() {
+        if !entry.game.was_seen() {
+            let _ = queries::discard_session(&state.pool, entry.session_id).await;
+            continue;
+        }
         let played = entry.game.played().as_secs() as i64;
         let _ = queries::finish_session(
             &state.pool,
@@ -521,6 +863,7 @@ pub async fn open_install_folder(
         .game
         .install_path
         .clone()
+        .filter(|folder| Path::new(folder).is_dir())
         .or_else(|| {
             view.primary_exe_path
                 .as_deref()

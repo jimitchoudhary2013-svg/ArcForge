@@ -1,8 +1,10 @@
 use crate::launcher::LaunchedGame;
+use crate::library::{Progress, Report};
 use sqlx::SqlitePool;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
+use std::time::Instant;
 use tokio::sync::Mutex;
 
 /// One currently-running game.
@@ -14,6 +16,8 @@ pub struct RunningEntry {
     /// Nothing is running right now, but the session is still open in case a
     /// launcher is about to start the real game. The UI offers Play again.
     pub waiting: bool,
+    /// Its launcher was asked for it a moment ago and has not started it yet.
+    pub starting: bool,
     pub post_exit_cmd: Option<String>,
     pub working_dir: PathBuf,
     pub game: LaunchedGame,
@@ -31,20 +35,50 @@ pub struct AppState {
     pub close_asked: AtomicBool,
     /// Quit on our own once nothing is running.
     pub quit_when_idle: AtomicBool,
-    /// Where cover art and hero images get written in stage 3.
-    #[allow(dead_code)]
+    /// Closing the window leaves GameDeck in the notification area.
+    pub close_to_tray: AtomicBool,
     pub app_data_dir: PathBuf,
+    pub scan: ScanState,
+    /// Held while Sunshine's list is being changed.
+    pub sunshine: Mutex<()>,
+    pub sunshine_note: std::sync::Mutex<crate::streaming::Note>,
+}
+
+/// The search for games that runs in the background.
+#[derive(Default)]
+pub struct ScanState {
+    /// Held for the whole search, so there is never more than one.
+    pub busy: Mutex<()>,
+    pub stop: AtomicBool,
+    pub progress: std::sync::Mutex<Progress>,
+    pub last: std::sync::Mutex<Option<(Instant, Report)>>,
+    /// Looked for once and not found. Not worth trying again until restart.
+    pub no_programs: std::sync::Mutex<HashSet<i64>>,
+    pub no_picture: std::sync::Mutex<HashSet<String>>,
+    pub no_icon: std::sync::Mutex<HashSet<i64>>,
 }
 
 impl AppState {
-    pub fn new(pool: SqlitePool, app_data_dir: PathBuf) -> Self {
+    pub fn new(pool: SqlitePool, app_data_dir: PathBuf, close_to_tray: bool) -> Self {
         Self {
             pool,
             running: Mutex::new(HashMap::new()),
             launching: std::sync::Mutex::new(HashSet::new()),
             close_asked: AtomicBool::new(false),
             quit_when_idle: AtomicBool::new(false),
+            close_to_tray: AtomicBool::new(close_to_tray),
             app_data_dir,
+            scan: ScanState::default(),
+            sunshine: Mutex::new(()),
+            sunshine_note: std::sync::Mutex::default(),
         }
+    }
+
+    /// Would quitting now stop counting a game? The list is only ever busy
+    /// while a game is being checked, so a busy list means yes.
+    pub fn is_playing(&self) -> bool {
+        self.running
+            .try_lock()
+            .map_or(true, |running| running.values().any(|game| !game.waiting))
     }
 }

@@ -36,6 +36,19 @@ export function formatLastPlayed(unixSeconds: number, now = new Date()): string 
   });
 }
 
+/** The line under a game's title: what is worth knowing before pressing Play. */
+export function formatPlayed(
+  playtimeS: number,
+  lastPlayedAt: number | null,
+  now = new Date(),
+): string | null {
+  if (lastPlayedAt === null) return null;
+  const when = formatLastPlayed(lastPlayedAt, now);
+  // Played before GameDeck was there to count.
+  if (playtimeS === 0) return `Played ${when.replace(/^(Today|Yesterday|Last)/, (word) => word.toLowerCase())}`;
+  return `${formatPlaytime(playtimeS)}, ${when.replace(/^(Today|Yesterday|Last)/, (word) => word.toLowerCase())}`;
+}
+
 export function formatSize(bytes: number | null): string {
   if (bytes === null || bytes <= 0) return "Unknown size";
   const units = ["B", "KB", "MB", "GB", "TB"];
@@ -46,15 +59,6 @@ export function formatSize(bytes: number | null): string {
     unit += 1;
   }
   return `${value.toFixed(value >= 10 || unit === 0 ? 0 : 1)} ${units[unit]}`;
-}
-
-/** Stable hue per title so placeholder art stays the same between launches. */
-export function titleHue(title: string): number {
-  let hash = 0;
-  for (let i = 0; i < title.length; i += 1) {
-    hash = (hash * 31 + title.charCodeAt(i)) % 360_000;
-  }
-  return hash % 360;
 }
 
 export function initials(title: string): string {

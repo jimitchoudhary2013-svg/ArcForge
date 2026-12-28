@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "GameDeck",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "identifier": "dev.gamedeck.app",
   "build": {
     "beforeDevCommand": "pnpm dev",
@@ -19,7 +19,8 @@
         "minHeight": 600,
         "resizable": true,
         "decorations": true,
-        "theme": null
+        "theme": null,
+        "visible": false
       }
     ],
     "security": {
@@ -29,7 +30,8 @@
         "scope": {
           "allow": [
             "$APPDATA/covers/**",
-            "$APPDATA/heroes/**"
+            "$APPDATA/heroes/**",
+            "$APPDATA/icons/**"
           ],
           "deny": []
         }

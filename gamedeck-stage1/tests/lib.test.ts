@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { formatElapsed, formatLastPlayed, formatPlaytime } from "../src/lib/format.ts";
+import { formatPlayed } from "../src/lib/format.ts";
+import { contrast, mainColour, tint } from "../src/lib/colour.ts";
+import type { Colour } from "../src/lib/colour.ts";
 import { matchScore } from "../src/lib/search.ts";
+import type { GameView } from "../src/lib/types.ts";
+import { bannerGame, isInView, ownTags, sortGames, withFavorite } from "../src/lib/views.ts";
 
 test("playtime never shows sixty minutes", () => {
   assert.equal(formatPlaytime(7199), "1 h 59 m");
@@ -28,9 +33,100 @@ test("last played counts calendar days, not 24-hour blocks", () => {
 test("search finds initials and tags, and ranks exact starts first", () => {
   const score = (title: string, query: string, tags: string[] = []) =>
     matchScore(title, tags, query) ?? Infinity;
-  assert.ok(score("Hollow Knight", "hk") < Infinity);
+  for (const query of ["hk", "hokn", "holkni", "knight", "low"]) {
+    assert.ok(score("Hollow Knight", query) < Infinity, query);
+  }
+  assert.ok(score("The Witcher 3: Wild Hunt", "tw3") < Infinity);
+  assert.ok(score("Grand Theft Auto V", "gtav") < Infinity);
+  assert.ok(score("Counter-Strike 2", "cs2") < Infinity);
+  assert.equal(score("Marble Kingdom", "lo"), Infinity);
+  assert.equal(score("Little Lighthouse", "lo"), Infinity);
+  assert.equal(score("Hollow Knight", "hnt"), Infinity);
   assert.ok(score("Hades", "co-op", ["co-op"]) < Infinity);
   assert.equal(score("Hades", "zelda"), Infinity);
   assert.ok(score("Portal", "por") < score("Super Portal", "por"));
   assert.ok(score("Super Portal", "por") < score("Import Tycoon", "por"));
+});
+
+test("a cover's main colour is read from its file name", () => {
+  assert.deepEqual(mainColour("C:\\covers\\0123456789ab0123456789ab-ff8000.jpg"), [255, 128, 0]);
+  assert.equal(mainColour("C:\\covers\\picture.jpg"), null);
+  assert.equal(mainColour(null), null);
+});
+
+test("the Play button's label is readable on every colour", () => {
+  const parse = (css: string) => css.match(/\d+/g)!.map(Number) as Colour;
+  for (let step = 0; step < 512; step += 1) {
+    const colour = [(step % 8) * 36, ((step >> 3) % 8) * 36, (step >> 6) * 36] as Colour;
+    const { background, color } = tint(colour);
+    const ratio = contrast(parse(background), parse(color));
+    assert.ok(ratio >= 4.5, `${colour} gives ${background} at ${ratio.toFixed(2)}`);
+  }
+});
+
+const DAY = 86_400;
+const game = (id: number, over: Partial<GameView> = {}): GameView =>
+  ({
+    id,
+    title: `Game ${id}`,
+    sortTitle: `game ${id}`,
+    source: "steam",
+    installPath: "C:\\g",
+    hidden: false,
+    ready: true,
+    tags: [],
+    lastPlayedAt: null,
+    playtimeS: 0,
+    installSize: null,
+    addedAt: id,
+    ...over,
+  }) as GameView;
+
+test("each view shows the games it is named after", () => {
+  const now = 1_000 * DAY;
+  const games = [
+    game(1, { tags: ["Favorite", "co-op"], lastPlayedAt: now - DAY }),
+    game(2, { source: "epic", lastPlayedAt: now - 90 * DAY }),
+    game(3, { ready: false, installPath: null }),
+    game(4, { source: "manual", ready: false }),
+    game(5, { hidden: true }),
+  ];
+  const ids = (view: Parameters<typeof isInView>[1]) =>
+    games.filter((entry) => isInView(entry, view, now)).map((entry) => entry.id);
+  assert.deepEqual(ids({ kind: "library" }), [1, 2, 4], "a missing file stays visible");
+  assert.deepEqual(ids({ kind: "favorites" }), [1]);
+  assert.deepEqual(ids({ kind: "recent" }), [1]);
+  assert.deepEqual(ids({ kind: "launcher", id: "epic" }), [2]);
+  assert.deepEqual(ids({ kind: "own" }), [4]);
+  assert.deepEqual(ids({ kind: "away" }), [3]);
+  assert.deepEqual(ids({ kind: "hidden" }), [5]);
+});
+
+test("favourites are kept apart from the tags people typed", () => {
+  assert.deepEqual(ownTags(game(1, { tags: ["co-op", "favorite"] })), ["co-op"]);
+  assert.deepEqual(withFavorite(["co-op"], true), ["co-op", "favorite"]);
+  assert.deepEqual(withFavorite(["co-op", "Favorite"], false), ["co-op"]);
+});
+
+test("the banner prefers what is running over what was played last", () => {
+  const games = [game(1, { lastPlayedAt: 50 }), game(2, { lastPlayedAt: 90 }), game(3)];
+  assert.equal(bannerGame(games, {})?.id, 2);
+  assert.equal(bannerGame(games, { 3: { startedAt: 1 } })?.id, 3);
+  assert.equal(bannerGame([game(1, { lastPlayedAt: 50, ready: false })], {}), null);
+  assert.equal(bannerGame([game(1)], {}), null);
+});
+
+test("sorting never changes the list it was given", () => {
+  const games = [game(1, { installSize: 5 }), game(2, { installSize: 9 })];
+  assert.deepEqual(sortGames(games, "size").map((entry) => entry.id), [2, 1]);
+  assert.deepEqual(sortGames(games, "added").map((entry) => entry.id), [2, 1]);
+  assert.deepEqual(games.map((entry) => entry.id), [1, 2]);
+});
+
+test("time played before GameDeck is not made up", () => {
+  const now = new Date(2026, 11, 28, 9);
+  const yesterday = new Date(2026, 11, 27, 20).getTime() / 1000;
+  assert.equal(formatPlayed(0, null, now), null);
+  assert.equal(formatPlayed(0, yesterday, now), "Played yesterday");
+  assert.equal(formatPlayed(5400, yesterday, now), "1 h 30 m, yesterday");
 });

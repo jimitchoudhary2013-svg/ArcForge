@@ -2,7 +2,9 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "Capabilities for the main GameDeck window.",
-  "windows": ["main"],
+  "windows": [
+    "main"
+  ],
   "permissions": [
     "core:default",
     "core:window:allow-start-dragging",
@@ -10,7 +12,19 @@
     "dialog:allow-open",
     "dialog:allow-message",
     "dialog:allow-confirm",
-    "opener:allow-open-path",
-    "opener:allow-open-url"
+    {
+      "identifier": "opener:allow-open-url",
+      "allow": [
+        {
+          "url": "https://github.com/LizardByte/Sunshine/*"
+        },
+        {
+          "url": "https://moonlight-stream.org/*"
+        },
+        {
+          "url": "https://moonlight-stream.org"
+        }
+      ]
+    }
   ]
 }

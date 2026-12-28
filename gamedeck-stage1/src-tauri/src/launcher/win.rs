@@ -12,6 +12,9 @@ use std::os::windows::io::AsRawHandle;
 use std::path::Path;
 use std::process::{Child, Command};
 use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, WAIT_TIMEOUT};
+use windows_sys::Win32::System::Com::{
+    CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE,
+};
 use windows_sys::Win32::System::JobObjects::{
     AssignProcessToJobObject, CreateJobObjectW, JobObjectBasicAccountingInformation,
     QueryInformationJobObject, TerminateJobObject, JOBOBJECT_BASIC_ACCOUNTING_INFORMATION,
@@ -19,7 +22,10 @@ use windows_sys::Win32::System::JobObjects::{
 use windows_sys::Win32::System::Threading::{
     GetExitCodeProcess, GetProcessId, TerminateProcess, WaitForSingleObject,
 };
-use windows_sys::Win32::UI::Shell::{ShellExecuteExW, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW};
+use windows_sys::Win32::UI::Shell::{
+    ShellExecuteExW, SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS,
+    SHELLEXECUTEINFOW,
+};
 use windows_sys::Win32::UI::WindowsAndMessaging::{SW_HIDE, SW_SHOWNORMAL};
 
 const ERROR_ELEVATION_REQUIRED: i32 = 740;
@@ -197,31 +203,93 @@ fn run_as_admin(
     directory: Option<&Path>,
     show: i32,
 ) -> std::io::Result<OwnedHandle> {
-    let verb = wide("runas");
+    shell_execute("runas", file, parameters, directory, show, 0)?
+        .ok_or_else(|| std::io::Error::other("Windows did not report a process"))
+}
+
+/// Runs a program as administrator and returns its exit code. Blocks while the
+/// Windows prompt is open.
+pub fn run_elevated_and_wait(exe: &Path, parameters: &str) -> std::io::Result<i32> {
+    const TWO_MINUTES: u32 = 120_000;
+    let process = run_as_admin(&exe.to_string_lossy(), parameters, None, SW_HIDE)?;
+    let mut code = 0u32;
+    // SAFETY: the handle is open and `code` is writable.
+    let finished = unsafe {
+        WaitForSingleObject(process.0, TWO_MINUTES) != WAIT_TIMEOUT
+            && GetExitCodeProcess(process.0, &mut code) != 0
+    };
+    finished
+        .then_some(code as i32)
+        .ok_or_else(|| std::io::Error::from(std::io::ErrorKind::TimedOut))
+}
+
+/// The same as double-clicking: works for programs, links and packaged apps.
+/// Errors come back to us instead of appearing in a Windows message box.
+pub(super) fn open(target: &str, parameters: &str) -> std::io::Result<()> {
+    let folder = Path::new(target).parent().filter(|dir| dir.is_dir());
+    shell_execute(
+        "open",
+        target,
+        parameters,
+        folder,
+        SW_SHOWNORMAL,
+        SEE_MASK_FLAG_NO_UI,
+    )
+    .map(|_| ())
+}
+
+/// Returns the process that was started, when there is one to speak of.
+fn shell_execute(
+    verb: &str,
+    file: &str,
+    parameters: &str,
+    directory: Option<&Path>,
+    show: i32,
+    flags: u32,
+) -> std::io::Result<Option<OwnedHandle>> {
+    let verb = wide(verb);
     let file = wide(file);
     let parameters = wide(parameters);
     let directory = directory.map(|dir| wide(&dir.to_string_lossy()));
 
-    // SAFETY: an all-zero SHELLEXECUTEINFOW is a valid empty value.
-    let mut info: SHELLEXECUTEINFOW = unsafe { std::mem::zeroed() };
-    info.cbSize = std::mem::size_of::<SHELLEXECUTEINFOW>() as u32;
-    info.fMask = SEE_MASK_NOCLOSEPROCESS;
-    info.lpVerb = verb.as_ptr();
-    info.lpFile = file.as_ptr();
-    info.lpParameters = parameters.as_ptr();
-    info.lpDirectory = directory
-        .as_ref()
-        .map_or(std::ptr::null(), |dir| dir.as_ptr());
-    info.nShow = show;
+    // The shell may use COM to carry this out, which has to be set up per
+    // thread, so it gets a thread of its own.
+    let shell = std::thread::spawn(move || {
+        // SAFETY: paired with CoUninitialize below when it succeeds.
+        let com = unsafe {
+            CoInitializeEx(
+                std::ptr::null(),
+                (COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) as u32,
+            )
+        };
 
-    // SAFETY: every string outlives the call.
-    if unsafe { ShellExecuteExW(&mut info) } == 0 {
-        return Err(std::io::Error::last_os_error());
-    }
-    if info.hProcess.is_null() {
-        return Err(std::io::Error::other("Windows did not report a process"));
-    }
-    Ok(OwnedHandle(info.hProcess))
+        // SAFETY: an all-zero SHELLEXECUTEINFOW is a valid empty value.
+        let mut info: SHELLEXECUTEINFOW = unsafe { std::mem::zeroed() };
+        info.cbSize = std::mem::size_of::<SHELLEXECUTEINFOW>() as u32;
+        info.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC | flags;
+        info.lpVerb = verb.as_ptr();
+        info.lpFile = file.as_ptr();
+        info.lpParameters = parameters.as_ptr();
+        info.lpDirectory = directory
+            .as_ref()
+            .map_or(std::ptr::null(), |dir| dir.as_ptr());
+        info.nShow = show;
+
+        // SAFETY: every string outlives the call.
+        let result = if unsafe { ShellExecuteExW(&mut info) } == 0 {
+            Err(std::io::Error::last_os_error())
+        } else {
+            Ok((!info.hProcess.is_null()).then(|| OwnedHandle(info.hProcess)))
+        };
+        if com >= 0 {
+            // SAFETY: CoInitializeEx succeeded on this thread.
+            unsafe { CoUninitialize() };
+        }
+        result
+    });
+    shell
+        .join()
+        .unwrap_or_else(|_| Err(std::io::Error::other("Windows' shell crashed")))
 }
 
 fn wide(value: &str) -> Vec<u16> {

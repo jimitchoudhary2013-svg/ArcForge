@@ -8,6 +8,8 @@ interface DialogProps {
   onClose: () => void;
   children: ReactNode;
   footer?: ReactNode;
+  /** For dialogs with more than a column of fields. */
+  wide?: boolean;
 }
 
 const FOCUSABLE =
@@ -18,7 +20,14 @@ const FOCUSABLE =
  * the backdrop deliberately does nothing: these dialogs hold typed-in changes,
  * and a stray click should not throw them away.
  */
-export function Dialog({ title, description, onClose, children, footer }: DialogProps) {
+export function Dialog({
+  title,
+  description,
+  onClose,
+  children,
+  footer,
+  wide,
+}: DialogProps) {
   const panel = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -67,11 +76,13 @@ export function Dialog({ title, description, onClose, children, footer }: Dialog
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="flex max-h-full w-full max-w-lg flex-col overflow-hidden rounded-card border border-line bg-surface-1 shadow-2xl"
+        className={`flex max-h-full w-full flex-col overflow-hidden rounded-2xl border border-line bg-surface-1 shadow-2xl ${
+          wide ? "max-w-3xl" : "max-w-lg"
+        }`}
       >
         <div className="flex items-start justify-between gap-4 border-b border-line px-5 py-4">
           <div className="min-w-0">
-            <h2 className="truncate text-base font-semibold text-ink-1">{title}</h2>
+            <h2 className="title truncate text-lg text-ink-1">{title}</h2>
             {description && <p className="mt-0.5 text-sm text-ink-2">{description}</p>}
           </div>
           <button
@@ -120,7 +131,7 @@ export const inputClass =
   "focusable w-full min-w-0 rounded-lg border border-line bg-surface-0 px-3 py-2 text-sm text-ink-1 placeholder:text-ink-3 transition focus:border-accent";
 
 export const buttonClass =
-  "focusable inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50";
+  "focusable inline-flex items-center gap-2 whitespace-nowrap rounded-lg px-3.5 py-2 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-50";
 
 export const primaryButton = `${buttonClass} bg-accent text-on-accent hover:brightness-110`;
 export const ghostButton = `${buttonClass} border border-line text-ink-1 hover:bg-surface-2`;

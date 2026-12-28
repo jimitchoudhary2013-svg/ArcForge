@@ -1,166 +1,171 @@
-import { useEffect, useState } from "react";
+import { memo, useState } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
-import {
-  formatElapsed,
-  formatLastPlayed,
-  formatPlaytime,
-  initials,
-  titleHue,
-} from "../lib/format";
+import { css, mainColour, plainCover } from "../lib/colour";
+import { formatPlayed, initials } from "../lib/format";
 import type { GameView, RunningGame } from "../lib/types";
-import { PlayIcon, StopIcon, WarningIcon } from "./Icons";
+import { isAway, isFavorite, isFromLauncher } from "../lib/views";
+import { HeartIcon, PlayIcon, SpinnerIcon, StopIcon, WarningIcon } from "./Icons";
+import { RunningClock, useArmed } from "./playing";
 
 interface GameCardProps {
   game: GameView;
   running?: RunningGame;
   starting: boolean;
+  /** A picture is being dragged over it. */
+  isDropTarget: boolean;
   onLaunch: (gameId: number) => void;
   onForceQuit: (gameId: number) => void;
   onOpenDetails: (game: GameView) => void;
+  onFavorite: (game: GameView) => void;
 }
 
-export function GameCard({
+export const GameCard = memo(function GameCard({
   game,
   running,
   starting,
+  isDropTarget,
   onLaunch,
   onForceQuit,
   onOpenDetails,
+  onFavorite,
 }: GameCardProps) {
-  const hue = titleHue(game.title);
-  const isRunning = Boolean(running);
+  const isPlaying = Boolean(running && !running.starting);
+  const isStarting = starting || Boolean(running?.starting);
+  const favorite = isFavorite(game);
 
   return (
-    <div
-      className={`group relative flex flex-col overflow-hidden rounded-card border bg-surface-1 transition ${
-        isRunning
-          ? "border-accent shadow-[0_0_0_1px_var(--color-accent)]"
-          : "border-line hover:border-ink-3"
-      }`}
-    >
-      <button
-        type="button"
-        onClick={() => onOpenDetails(game)}
-        aria-label={`Details for ${game.title}`}
-        className="focusable relative block aspect-[3/4] w-full overflow-hidden"
+    <article data-game-id={game.id} className="group">
+      <div
+        className={`relative aspect-[2/3] overflow-hidden rounded-card ${
+          isPlaying || isDropTarget
+            ? "ring-2 ring-accent ring-offset-2 ring-offset-surface-0"
+            : ""
+        }`}
       >
-        {game.coverPath ? (
-          <img
-            src={convertFileSrc(game.coverPath)}
-            alt=""
-            className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]"
-          />
-        ) : (
-          <div
-            className="flex h-full w-full items-center justify-center transition duration-300 group-hover:scale-[1.03]"
-            style={{
-              background: `linear-gradient(145deg, hsl(${hue} 46% 34%), hsl(${
-                (hue + 48) % 360
-              } 52% 17%))`,
-            }}
-          >
-            <span className="text-4xl font-semibold tracking-wide text-white/85">
-              {initials(game.title)}
-            </span>
-          </div>
-        )}
+        <button
+          type="button"
+          onClick={() => onOpenDetails(game)}
+          aria-label={`Details for ${game.title}`}
+          className="focusable-on-art block h-full w-full"
+        >
+          <Cover game={game} />
+        </button>
 
-        {!game.exeExists && (
-          <span
-            title="The executable for this game was not found"
-            className="absolute left-2 top-2 flex items-center gap-1 rounded-md bg-black/70 px-1.5 py-1 text-[11px] font-medium text-danger"
-          >
-            <WarningIcon /> Missing
-          </span>
-        )}
+        <button
+          type="button"
+          onClick={() => onFavorite(game)}
+          aria-pressed={favorite}
+          aria-label={`${game.title} is a favourite`}
+          title={favorite ? "Remove from favourites" : "Add to favourites"}
+          className={`${round} right-2 top-2 h-8 w-8 text-sm ${
+            favorite ? "" : "opacity-0 focus-visible:opacity-100 group-hover:opacity-100"
+          }`}
+        >
+          <HeartIcon filled={favorite} />
+        </button>
 
-        {isRunning && (
-          <span className="absolute right-2 top-2 rounded-md bg-accent px-1.5 py-1 text-[11px] font-semibold text-on-accent">
-            Running
-          </span>
-        )}
-      </button>
-
-      <div className="flex flex-1 flex-col gap-1 px-3 py-2.5">
-        <h3 className="truncate text-sm font-semibold text-ink-1" title={game.title}>
-          {game.title}
-        </h3>
-        <p className="text-xs text-ink-2">
-          {isRunning && running ? (
-            <RunningClock startedAt={running.startedAt} />
-          ) : game.lastPlayedAt === null ? (
-            "Never played"
-          ) : (
-            `${formatPlaytime(game.playtimeS)} · ${formatLastPlayed(game.lastPlayedAt)}`
-          )}
-        </p>
-      </div>
-
-      <div className="px-3 pb-3">
-        {isRunning ? (
-          <ForceQuitButton onClick={() => onForceQuit(game.id)} />
-        ) : (
+        {isPlaying ? (
+          <StopButton title={game.title} onClick={() => onForceQuit(game.id)} />
+        ) : game.ready ? (
           <button
             type="button"
             onClick={() => onLaunch(game.id)}
-            disabled={!game.exeExists || starting}
-            title={
-              game.exeExists
-                ? undefined
-                : "The game's file is missing. Click its cover to locate it."
-            }
-            className="focusable w-full rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-on-accent transition hover:brightness-110 disabled:cursor-not-allowed disabled:bg-surface-3 disabled:text-ink-2"
+            disabled={isStarting}
+            aria-label={`Play ${game.title}`}
+            title="Play"
+            className={`${round} bottom-2.5 right-2.5 h-11 w-11 text-lg group-hover:bg-accent group-hover:text-on-accent focus-visible:bg-accent focus-visible:text-on-accent`}
           >
-            <span className="inline-flex items-center gap-1.5">
-              <PlayIcon /> {starting ? "Starting…" : "Play"}
-            </span>
+            {isStarting ? <SpinnerIcon /> : <PlayIcon />}
           </button>
+        ) : (
+          !isAway(game) && (
+            <span className="absolute bottom-2.5 left-2.5 flex items-center gap-1.5 rounded-md bg-black/75 px-2 py-1 text-xs font-medium text-white">
+              <WarningIcon className="text-[#ffb347]" /> File missing
+            </span>
+          )
         )}
       </div>
-    </div>
+
+      <h3 className="mt-2.5 truncate text-sm font-medium text-ink-1" title={game.title}>
+        {game.title}
+      </h3>
+      <p className="mt-0.5 truncate text-xs text-ink-2">
+        {isPlaying && running ? (
+          <span className="font-medium text-accent">
+            Playing for <RunningClock startedAt={running.startedAt} />
+          </span>
+        ) : isStarting ? (
+          `Starting${game.startsWith && !game.startDirectly ? ` in ${game.startsWith}` : ""}…`
+        ) : (
+          formatPlayed(game.playtimeS, game.lastPlayedAt) ?? "Not played yet"
+        )}
+      </p>
+    </article>
   );
-}
+});
 
-/**
- * Replaces Play under the pointer, so it ignores clicks for a moment: a double
- * click on Play must not go on to stop the game it just started.
- */
-function ForceQuitButton({ onClick }: { onClick: () => void }) {
-  const [armed, setArmed] = useState(false);
+/** Dark glass, so it reads on any picture. */
+const round =
+  "focusable-on-art absolute flex items-center justify-center rounded-full bg-black/60 text-white backdrop-blur-sm disabled:cursor-progress";
 
-  useEffect(() => {
-    const id = window.setTimeout(() => setArmed(true), 1500);
-    return () => window.clearTimeout(id);
-  }, []);
-
+function StopButton({ title, onClick }: { title: string; onClick: () => void }) {
+  const armed = useArmed();
   return (
     <button
       type="button"
       aria-disabled={!armed}
       onClick={() => armed && onClick()}
-      className={`focusable w-full rounded-lg border border-line px-3 py-1.5 text-xs font-semibold transition ${
-        armed ? "text-danger hover:bg-surface-2" : "cursor-default text-ink-2"
+      aria-label={`Force quit ${title}`}
+      title="Force quit"
+      className={`${round} bottom-2.5 right-2.5 h-11 w-11 text-lg ${
+        armed ? "hover:bg-danger" : "cursor-default opacity-60"
       }`}
     >
-      <span className="inline-flex items-center gap-1.5">
-        <StopIcon /> Force quit
-      </span>
+      <StopIcon />
     </button>
   );
 }
 
-/** Ticks once a second; only mounted while a game is actually running. */
-function RunningClock({ startedAt }: { startedAt: number }) {
-  const [now, setNow] = useState(() => Date.now() / 1000);
+export function Cover({ game }: { game: GameView }) {
+  // A copy that disappeared from disk falls back to the plain cover.
+  const [broken, setBroken] = useState<string | null>(null);
+  const faded = isFromLauncher(game) && !game.ready ? "opacity-45 saturate-50" : "";
 
-  useEffect(() => {
-    const id = window.setInterval(() => setNow(Date.now() / 1000), 1000);
-    return () => window.clearInterval(id);
-  }, []);
-
+  if (game.coverPath && game.coverPath !== broken) {
+    const colour = mainColour(game.coverPath);
+    return (
+      <span
+        className="block h-full w-full"
+        style={{ background: colour ? css(colour) : "var(--color-surface-3)" }}
+      >
+        <img
+          src={convertFileSrc(game.coverPath)}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          onError={() => setBroken(game.coverPath)}
+          className={`h-full w-full object-cover ${faded}`}
+        />
+      </span>
+    );
+  }
   return (
-    <span className="font-medium text-accent">
-      {formatElapsed(now - startedAt)} elapsed
+    <span
+      className={`flex h-full w-full items-center justify-center ${faded}`}
+      style={{ background: plainCover(game.title) }}
+    >
+      {game.iconPath ? (
+        <img
+          src={convertFileSrc(game.iconPath)}
+          alt=""
+          loading="lazy"
+          className="w-[46%] drop-shadow-xl"
+        />
+      ) : (
+        <span aria-hidden="true" className="title text-4xl text-white/85">
+          {initials(game.title)}
+        </span>
+      )}
     </span>
   );
 }

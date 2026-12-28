@@ -12,6 +12,20 @@ pub(super) fn spawn(request: &SpawnRequest) -> Result<Box<dyn ProcessGroup>, Lau
     Ok(Box::new(ChildGroup { child, exit: None }))
 }
 
+/// Stands in for Windows' shell. `GAMEDECK_OPEN` can name a program to use
+/// instead of the desktop's own.
+pub(super) fn open(target: &str, parameters: &str) -> std::io::Result<()> {
+    let opener = std::env::var("GAMEDECK_OPEN").unwrap_or_else(|_| "xdg-open".to_string());
+    let mut command = Command::new(opener);
+    command.arg(target);
+    if !parameters.is_empty() {
+        command.arg(parameters);
+    }
+    let mut child = command.spawn()?;
+    std::thread::spawn(move || child.wait());
+    Ok(())
+}
+
 struct ChildGroup {
     child: Child,
     exit: Option<ExitStatus>,

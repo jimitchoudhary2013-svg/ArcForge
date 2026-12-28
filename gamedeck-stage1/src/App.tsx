@@ -1,29 +1,41 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
+import { open } from "@tauri-apps/plugin-dialog";
 import { AddGameDialog } from "./components/AddGameDialog";
+import { Banner } from "./components/Banner";
 import { ClosingDialog } from "./components/ClosingDialog";
 import { ForceQuitDialog } from "./components/ForceQuitDialog";
 import { GameDetailsDialog } from "./components/GameDetailsDialog";
 import { GameGrid } from "./components/GameGrid";
+import { SettingsPage } from "./components/SettingsPage";
+import { Sidebar } from "./components/Sidebar";
+import type { Counts } from "./components/Sidebar";
+import { StreamingPage } from "./components/StreamingPage";
 import { Toast } from "./components/Toast";
 import { TopBar } from "./components/TopBar";
-import type { SortKey } from "./components/TopBar";
-import { ControllerIcon, PlusIcon } from "./components/Icons";
+import { Welcome } from "./components/Welcome";
+import { primaryButton } from "./components/Dialog";
+import { useDroppedCovers } from "./hooks/useDroppedCovers";
 import { useLibrary } from "./hooks/useLibrary";
+import { useStreaming } from "./hooks/useStreaming";
 import { api } from "./lib/api";
 import { matchScore } from "./lib/search";
 import { readPreference, setPreference } from "./lib/theme";
 import type { ThemePreference } from "./lib/theme";
-import type { GameView } from "./lib/types";
+import { errorMessage } from "./lib/types";
+import type { GameView, Launcher } from "./lib/types";
+import { bannerGame, isInView, ownTags, sortGames } from "./lib/views";
+import type { SortKey, View } from "./lib/views";
 
 export default function App() {
   const library = useLibrary();
+  const streaming = useStreaming(library.showError);
+  const [view, setView] = useState<View>({ kind: "library" });
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<SortKey>("lastPlayed");
   const [theme, setTheme] = useState<ThemePreference>(() => readPreference());
   const [adding, setAdding] = useState(false);
   const [detailsId, setDetailsId] = useState<number | null>(null);
-  const [showHidden, setShowHidden] = useState(false);
   const [closing, setClosing] = useState(false);
   const [quittingId, setQuittingId] = useState<number | null>(null);
 
@@ -47,93 +59,178 @@ export default function App() {
     if (closing && nothingRunning) cancelClose();
   }, [closing, nothingRunning, cancelClose]);
 
-  const changeTheme = (next: ThemePreference) => {
-    setPreference(next);
-    setTheme(next);
-  };
+  const { launch, setCover, toggleFavorite, showError } = library;
+  const dropTargetId = useDroppedCovers((id, picture) => void setCover(id, picture), showError);
 
+  const onLaunch = useCallback((id: number) => void launch(id), [launch]);
+  const onFavorite = useCallback((game: GameView) => void toggleFavorite(game), [toggleFavorite]);
+  const onOpenDetails = useCallback((game: GameView) => setDetailsId(game.id), []);
+
+  const counts = useMemo(() => count(library.games), [library.games]);
   const visible = useMemo(() => {
-    const scored = library.games
-      .filter((game) => game.hidden === showHidden)
-      .map((game) => ({
-        game,
-        score: query ? matchScore(game.title, game.tags, query) : 0,
-      }))
-      .filter((entry): entry is { game: GameView; score: number } => entry.score !== null);
-
-    if (query) {
-      scored.sort((a, b) => a.score - b.score || a.game.sortTitle.localeCompare(b.game.sortTitle));
-      return scored.map((entry) => entry.game);
+    if (!query.trim()) {
+      const order = view.kind === "recent" ? "lastPlayed" : sort;
+      return sortGames(library.games.filter((game) => isInView(game, view)), order);
     }
+    // Searching looks everywhere, whatever is open.
+    return library.games
+      .filter((game) => !game.hidden || view.kind === "hidden")
+      .map((game) => ({ game, score: matchScore(game.title, ownTags(game), query) }))
+      .filter((entry): entry is { game: GameView; score: number } => entry.score !== null)
+      .sort((a, b) => a.score - b.score || a.game.sortTitle.localeCompare(b.game.sortTitle))
+      .map((entry) => entry.game);
+  }, [library.games, query, sort, view]);
 
-    const games = scored.map((entry) => entry.game);
-    switch (sort) {
-      case "title":
-        return games.sort((a, b) => a.sortTitle.localeCompare(b.sortTitle));
-      case "playtime":
-        return games.sort((a, b) => b.playtimeS - a.playtimeS);
-      case "added":
-        return games.sort((a, b) => b.addedAt - a.addedAt);
-      case "lastPlayed":
-      default:
-        return games.sort(
-          (a, b) =>
-            (b.lastPlayedAt ?? 0) - (a.lastPlayedAt ?? 0) ||
-            a.sortTitle.localeCompare(b.sortTitle),
-        );
-    }
-  }, [library.games, query, sort, showHidden]);
-
-  const hiddenCount = library.games.filter((game) => game.hidden).length;
+  const banner =
+    view.kind === "library" && !query.trim() ? bannerGame(library.games, library.running) : null;
 
   // Gone as soon as the game stops by itself.
   const quitting = quittingId === null ? undefined : library.running[quittingId];
-
   // Always read the live row so the panel reflects a save immediately.
   const details = detailsId === null ? null : library.games.find((g) => g.id === detailsId) ?? null;
 
+  const show = (next: View) => {
+    setView(next);
+    setQuery("");
+    if (next.kind === "streaming") void streaming.refresh();
+  };
+
+  const search = (next: string) => {
+    setQuery(next);
+    if (next && (view.kind === "streaming" || view.kind === "settings")) {
+      setView({ kind: "library" });
+    }
+  };
+
+  const chooseFolder = async () => {
+    const picked = await open({
+      multiple: false,
+      directory: true,
+      title: "Choose a folder with games in it",
+    });
+    if (typeof picked !== "string") return;
+    try {
+      await api.addScanFolder(picked);
+      void library.findGames();
+    } catch (err) {
+      showError(errorMessage(err));
+    }
+  };
+
+  const sunshine = streaming.status?.sunshine;
+
+  // A different list starts at its top.
+  const page = useRef<HTMLElement>(null);
+  const place = view.kind === "launcher" ? `launcher ${view.id}` : view.kind;
+  const list = `${place} ${sort} ${query.trim()}`;
+  useEffect(() => page.current?.scrollTo(0, 0), [list]);
+
   return (
-    <div className="flex h-full flex-col bg-surface-0 text-ink-1">
-      <TopBar
-        query={query}
-        onQueryChange={setQuery}
-        sort={sort}
-        onSortChange={setSort}
-        theme={theme}
-        onThemeChange={changeTheme}
-        gameCount={library.games.length - hiddenCount}
-        hiddenCount={hiddenCount}
-        showingHidden={showHidden}
-        onToggleHidden={() => setShowHidden((current) => !current)}
-        onAddGame={() => setAdding(true)}
+    <div className="flex h-full bg-surface-0 text-ink-1">
+      <Sidebar
+        view={view}
+        onView={show}
+        counts={counts}
+        launchers={library.launchers}
+        onOpenLauncher={(launcher) => void library.openLauncher(launcher)}
+        streamingNeedsYou={Boolean(
+          sunshine && (sunshine.problem || sunshine.waiting > 0 || sunshine.needsRestart),
+        )}
       />
 
-      <main className="flex-1 overflow-y-auto px-5 py-5">
-        {library.status === "loading" ? (
-          <p className="text-sm text-ink-2">Opening your library…</p>
-        ) : library.status === "failed" ? (
-          <LibraryFailed onRetry={() => void library.refresh()} />
-        ) : library.games.length === 0 ? (
-          <EmptyLibrary onAddGame={() => setAdding(true)} />
-        ) : visible.length === 0 ? (
-          <p className="text-sm text-ink-2">
-            {query
-              ? `Nothing matches “${query}”. Try part of the title or a tag.`
-              : showHidden
-                ? "No hidden games."
-                : "Every game in your library is hidden."}
-          </p>
-        ) : (
-          <GameGrid
-            games={visible}
-            running={library.running}
-            starting={library.starting}
-            onLaunch={(id) => void library.launch(id)}
-            onForceQuit={setQuittingId}
-            onOpenDetails={(game) => setDetailsId(game.id)}
-          />
-        )}
-      </main>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <TopBar
+          query={query}
+          onQueryChange={search}
+          progress={library.progress}
+          onFindGames={() => void library.findGames()}
+          onStopFinding={() => void library.stopFinding()}
+          onAddGame={() => setAdding(true)}
+        />
+
+        <main ref={page} className="min-h-0 flex-1 overflow-y-auto px-7 pb-10 pt-2">
+          {view.kind === "streaming" ? (
+            <StreamingPage streaming={streaming} onError={showError} />
+          ) : view.kind === "settings" ? (
+            <SettingsPage
+              launchers={library.launchers}
+              problems={library.problems}
+              theme={theme}
+              onThemeChange={(next) => {
+                setPreference(next);
+                setTheme(next);
+              }}
+              onIncludeLauncher={library.includeLauncher}
+              onFindGames={() => void library.findGames()}
+              onError={showError}
+            />
+          ) : library.status === "loading" ? (
+            <p className="text-sm text-ink-2">Opening your library…</p>
+          ) : library.status === "failed" ? (
+            <LibraryFailed onRetry={() => void library.refresh()} />
+          ) : library.games.length === 0 ? (
+            <Welcome
+              progress={library.progress}
+              launchers={library.launchers}
+              onChooseFolder={() => void chooseFolder()}
+              onAddGame={() => setAdding(true)}
+            />
+          ) : (
+            <>
+              {banner && (
+                <Banner
+                  game={banner}
+                  running={library.running[banner.id]}
+                  starting={library.starting.has(banner.id)}
+                  onLaunch={onLaunch}
+                  onForceQuit={setQuittingId}
+                  onOpenDetails={onOpenDetails}
+                  onFavorite={onFavorite}
+                />
+              )}
+              <div className="mb-5 flex items-baseline gap-4">
+                <h2 className="title text-xl text-ink-1">
+                  {heading(view, query, library.launchers)}
+                </h2>
+                <span className="text-sm tabular-nums text-ink-3">{visible.length}</span>
+                {!query.trim() && view.kind !== "recent" && visible.length > 1 && (
+                  <label className="ml-auto flex items-center gap-2 text-sm text-ink-2">
+                    Sort by
+                    <select
+                      value={sort}
+                      onChange={(event) => setSort(event.target.value as SortKey)}
+                      className="focusable select rounded-lg border border-line bg-surface-1 px-2.5 py-1.5 text-sm text-ink-1"
+                    >
+                      <option value="lastPlayed">Last played</option>
+                      <option value="title">Name</option>
+                      <option value="playtime">Playtime</option>
+                      <option value="size">Size</option>
+                      <option value="added">Date added</option>
+                    </select>
+                  </label>
+                )}
+              </div>
+              {visible.length === 0 ? (
+                <p className="max-w-prose text-sm leading-relaxed text-ink-2">
+                  {nothing(view, query)}
+                </p>
+              ) : (
+                <GameGrid
+                  games={visible}
+                  list={list}
+                  running={library.running}
+                  starting={library.starting}
+                  dropTargetId={dropTargetId}
+                  onLaunch={onLaunch}
+                  onForceQuit={setQuittingId}
+                  onOpenDetails={onOpenDetails}
+                  onFavorite={onFavorite}
+                />
+              )}
+            </>
+          )}
+        </main>
+      </div>
 
       <div className="pointer-events-none fixed bottom-5 right-5 z-[60] flex flex-col items-end gap-2">
         {library.error && (
@@ -150,11 +247,16 @@ export default function App() {
 
       {details && (
         <GameDetailsDialog
+          key={details.id}
           game={details}
           isRunning={Boolean(library.running[details.id])}
+          canStream={Boolean(sunshine)}
           onClose={() => setDetailsId(null)}
           onSave={library.updateGame}
           onLocate={library.setExecutable}
+          onCover={library.setCover}
+          onStartDirectly={library.setStartDirectly}
+          onStream={(id, on) => streaming.change(() => api.setStreamed(id, on))}
           onDelete={library.deleteGame}
           onOpenFolder={library.openFolder}
         />
@@ -186,39 +288,73 @@ export default function App() {
   );
 }
 
+function count(games: GameView[]): Counts {
+  const inView = (view: View) => games.filter((game) => isInView(game, view)).length;
+  const launchers: Record<string, number> = {};
+  for (const game of games) {
+    if (isInView(game, { kind: "launcher", id: game.source })) {
+      launchers[game.source] = (launchers[game.source] ?? 0) + 1;
+    }
+  }
+  return {
+    library: inView({ kind: "library" }),
+    favorites: inView({ kind: "favorites" }),
+    recent: inView({ kind: "recent" }),
+    own: inView({ kind: "own" }),
+    away: inView({ kind: "away" }),
+    hidden: inView({ kind: "hidden" }),
+    launchers,
+  };
+}
+
+function heading(view: View, query: string, launchers: Launcher[]): string {
+  if (query.trim()) return `Results for “${query.trim()}”`;
+  switch (view.kind) {
+    case "favorites":
+      return "Favourites";
+    case "recent":
+      return "Recently played";
+    case "launcher":
+      return launchers.find((launcher) => launcher.id === view.id)?.name ?? "Games";
+    case "own":
+      return "Added by you";
+    case "away":
+      return "Not installed";
+    case "hidden":
+      return "Hidden";
+    default:
+      return "All games";
+  }
+}
+
+function nothing(view: View, query: string): string {
+  if (query.trim()) return "Nothing matches. Try part of the title or a tag.";
+  switch (view.kind) {
+    case "favorites":
+      return "Press the heart on a game and it shows up here.";
+    case "recent":
+      return "Games you play appear here for a month.";
+    case "launcher":
+      return "No games from here are installed. Install one and it shows up by itself.";
+    case "away":
+      return "Everything in your library is installed.";
+    case "hidden":
+      return "No hidden games.";
+    default:
+      return "Every game in your library is hidden or not installed.";
+  }
+}
+
 function LibraryFailed({ onRetry }: { onRetry: () => void }) {
   return (
-    <div className="mx-auto mt-16 max-w-md text-center">
-      <h2 className="text-lg font-semibold text-ink-1">Your library didn't load</h2>
-      <p className="mt-1.5 text-sm text-ink-2">
+    <div className="max-w-md">
+      <h2 className="title text-2xl text-ink-1">Your library didn't load</h2>
+      <p className="mt-2 text-sm leading-relaxed text-ink-2">
         Your games and playtime are still saved. Try again, and restart GameDeck if it
         keeps happening.
       </p>
-      <button
-        type="button"
-        onClick={onRetry}
-        className="focusable mt-5 rounded-lg bg-accent px-3.5 py-2 text-sm font-semibold text-on-accent transition hover:brightness-110"
-      >
+      <button type="button" onClick={onRetry} className={`${primaryButton} mt-5`}>
         Try again
-      </button>
-    </div>
-  );
-}
-
-function EmptyLibrary({ onAddGame }: { onAddGame: () => void }) {
-  return (
-    <div className="mx-auto mt-16 max-w-md text-center">
-      <ControllerIcon className="mx-auto text-5xl text-ink-3" />
-      <h2 className="mt-4 text-lg font-semibold text-ink-1">Your library is empty</h2>
-      <p className="mt-1.5 text-sm text-ink-2">
-        Add a game by choosing the .exe file you normally open to play it.
-      </p>
-      <button
-        type="button"
-        onClick={onAddGame}
-        className="focusable mt-5 inline-flex items-center gap-1.5 rounded-lg bg-accent px-3.5 py-2 text-sm font-semibold text-on-accent transition hover:brightness-110"
-      >
-        <PlusIcon /> Add your first game
       </button>
     </div>
   );

@@ -2,10 +2,17 @@ import { invoke } from "@tauri-apps/api/core";
 import type {
   GameUpdate,
   GameView,
+  Launcher,
   NewGame,
   RunningGame,
   ScanFolder,
+  SearchProgress,
+  SearchReport,
+  StreamingStatus,
 } from "./types";
+
+/** The yes/no settings the window may change directly. */
+export type Switch = "find_games_automatically" | "download_covers" | "close_to_tray";
 
 /**
  * The entire backend surface. Nothing else in the frontend calls `invoke`, so
@@ -26,14 +33,41 @@ export const api = {
   setExecutable: (gameId: number, exePath: string) =>
     invoke<GameView>("set_executable", { gameId, exePath }),
 
+  /** A picture file on this PC, or "" to go back to none. */
+  setCover: (gameId: number, picture: string) =>
+    invoke<GameView>("set_cover", { gameId, picture }),
+
+  /** Skip the game's launcher and run its own file. */
+  setStartDirectly: (gameId: number, direct: boolean) =>
+    invoke<GameView>("set_start_directly", { gameId, direct }),
+
   deleteGame: (gameId: number) => invoke<void>("delete_game", { gameId }),
 
   listTags: () => invoke<string[]>("list_tags"),
 
   getSettings: () => invoke<Record<string, string>>("get_settings"),
 
-  setSetting: (key: string, value: string) =>
-    invoke<void>("set_setting", { key, value }),
+  setSwitch: (key: Switch, on: boolean) =>
+    invoke<void>("set_setting", { key, value: on ? "1" : "0" }),
+
+  startsWithWindows: () => invoke<boolean>("starts_with_windows"),
+
+  startWithWindows: (on: boolean) => invoke<boolean>("start_with_windows", { on }),
+
+  // Finding games
+
+  findGames: () => invoke<SearchReport>("find_games"),
+
+  stopFinding: () => invoke<void>("stop_finding"),
+
+  findingProgress: () => invoke<SearchProgress>("finding_progress"),
+
+  listLaunchers: () => invoke<Launcher[]>("list_launchers"),
+
+  includeLauncher: (launcherId: string, included: boolean) =>
+    invoke<Launcher[]>("include_launcher", { launcherId, included }),
+
+  openLauncher: (launcherId: string) => invoke<void>("open_launcher", { launcherId }),
 
   listScanFolders: () => invoke<ScanFolder[]>("list_scan_folders"),
 
@@ -43,6 +77,14 @@ export const api = {
   removeScanFolder: (folderId: number) =>
     invoke<ScanFolder[]>("remove_scan_folder", { folderId }),
 
+  suggestedFolders: () => invoke<string[]>("suggested_folders"),
+
+  removedGameCount: () => invoke<number>("removed_game_count"),
+
+  restoreRemovedGames: () => invoke<void>("restore_removed_games"),
+
+  // Playing
+
   runningGames: () => invoke<RunningGame[]>("running_games"),
 
   launchGame: (gameId: number) => invoke<RunningGame>("launch_game", { gameId }),
@@ -51,6 +93,33 @@ export const api = {
 
   openInstallFolder: (gameId: number) =>
     invoke<void>("open_install_folder", { gameId }),
+
+  // Streaming
+
+  streamingStatus: () => invoke<StreamingStatus>("streaming_status"),
+
+  signInToSunshine: (username: string, password: string) =>
+    invoke<StreamingStatus>("sign_in_to_sunshine", { username, password }),
+
+  signOutOfSunshine: () => invoke<StreamingStatus>("sign_out_of_sunshine"),
+
+  setSunshineAutomatic: (on: boolean) =>
+    invoke<StreamingStatus>("set_sunshine_automatic", { on }),
+
+  setStreamed: (gameId: number, streamed: boolean) =>
+    invoke<StreamingStatus>("set_streamed", { gameId, streamed }),
+
+  /** Saves waiting changes. Windows may ask for administrator rights. */
+  updateSunshine: () => invoke<StreamingStatus>("update_sunshine"),
+
+  /** Ends any stream in progress, so ask first. */
+  restartSunshine: () => invoke<StreamingStatus>("restart_sunshine"),
+
+  openSunshine: () => invoke<void>("open_sunshine"),
+
+  openMoonlight: () => invoke<void>("open_moonlight"),
+
+  // Closing
 
   /** Hide the window and quit once the last game ends. */
   closeWhenGamesEnd: () => invoke<void>("close_when_games_end"),

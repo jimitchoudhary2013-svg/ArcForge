@@ -1,10 +1,20 @@
+mod art;
 mod commands;
 mod db;
 mod error;
+mod finder;
 mod launcher;
+mod library;
 mod models;
+mod moonlight;
+mod pc;
 mod queries;
+mod secrets;
 mod state;
+mod stores;
+mod streaming;
+mod sunshine;
+mod tray;
 mod util;
 
 use state::AppState;
@@ -12,8 +22,18 @@ use std::sync::atomic::Ordering;
 use tauri::{Emitter, Manager, RunEvent, WindowEvent};
 use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 
+/// Passed when Windows starts GameDeck at sign-in, so it stays out of the way.
+const HIDDEN: &str = "--hidden";
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // As administrator, GameDeck does one small thing for Sunshine and closes.
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if let Some(code) = sunshine::file::run_as_helper(&args) {
+        std::process::exit(code);
+    }
+    let hidden = args.iter().any(|arg| arg == HIDDEN);
+
     tauri::Builder::default()
         // Must come first. Two copies would both track games and count the same
         // playtime twice, so a second start just brings the first one back.
@@ -21,18 +41,17 @@ pub fn run() {
             app.state::<AppState>()
                 .quit_when_idle
                 .store(false, Ordering::SeqCst);
-            if let Some(window) = app.get_webview_window("main") {
-                let _ = window.show();
-                let _ = window.unminimize();
-                let _ = window.set_focus();
-            }
+            tray::show_window(app);
         }))
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            Some(vec![HIDDEN]),
+        ))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
-        .setup(|app| {
+        .setup(move |app| {
             let data_dir = app.path().app_data_dir()?;
-            std::fs::create_dir_all(data_dir.join("covers"))?;
-            std::fs::create_dir_all(data_dir.join("heroes"))?;
+            art::set_home(&data_dir)?;
 
             let db_path = data_dir.join("library.db");
 
@@ -61,17 +80,36 @@ pub fn run() {
                 eprintln!("could not tidy unfinished play sessions: {err}");
             }
 
-            app.manage(AppState::new(pool, data_dir));
+            let close_to_tray = tauri::async_runtime::block_on(queries::is_on(
+                &pool,
+                commands::CLOSE_TO_TRAY,
+                false,
+            ))
+            .unwrap_or(false);
+            app.manage(AppState::new(pool, data_dir, close_to_tray));
+
+            // Without an icon to click, a hidden window could never be found.
+            let has_tray = tray::create(app.handle())
+                .inspect_err(|err| eprintln!("no notification area icon: {err}"))
+                .is_ok();
+            if !(hidden && has_tray) {
+                tray::show_window(app.handle());
+            }
+            library::keep_up_to_date(app.handle().clone());
             Ok(())
         })
         .on_window_event(|window, event| {
+            if let WindowEvent::Focused(true) = event {
+                library::window_focused(window.app_handle());
+            }
             if let WindowEvent::CloseRequested { api, .. } = event {
                 let state = window.state::<AppState>();
-                let playing = state
-                    .running
-                    .try_lock()
-                    .map_or(true, |running| running.values().any(|entry| !entry.waiting));
-                if playing && !state.close_asked.swap(true, Ordering::SeqCst) {
+                if state.close_to_tray.load(Ordering::SeqCst) && tray::exists(window.app_handle()) {
+                    api.prevent_close();
+                    let _ = window.hide();
+                    return;
+                }
+                if state.is_playing() && !state.close_asked.swap(true, Ordering::SeqCst) {
                     api.prevent_close();
                     let _ = window.emit("close-while-playing", ());
                 }
@@ -97,6 +135,28 @@ pub fn run() {
             commands::cancel_close,
             commands::quit_now,
             commands::open_install_folder,
+            commands::set_cover,
+            commands::set_start_directly,
+            commands::find_games,
+            commands::stop_finding,
+            commands::finding_progress,
+            commands::list_launchers,
+            commands::include_launcher,
+            commands::open_launcher,
+            commands::suggested_folders,
+            commands::removed_game_count,
+            commands::restore_removed_games,
+            commands::streaming_status,
+            commands::sign_in_to_sunshine,
+            commands::sign_out_of_sunshine,
+            commands::set_sunshine_automatic,
+            commands::set_streamed,
+            commands::update_sunshine,
+            commands::restart_sunshine,
+            commands::open_sunshine,
+            commands::open_moonlight,
+            commands::starts_with_windows,
+            commands::start_with_windows,
         ])
         .build(tauri::generate_context!())
         .expect("GameDeck failed to start")

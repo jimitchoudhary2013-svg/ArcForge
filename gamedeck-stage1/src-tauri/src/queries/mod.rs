@@ -1,8 +1,12 @@
 //! Every SQL statement in the app lives here. Commands call these; the frontend
 //! never sees SQL.
 
+pub mod imports;
+pub mod streaming;
+
 use crate::error::{AppError, AppResult};
 use crate::models::*;
+use crate::stores::Store;
 use crate::util::{now_unix, sort_title, title_from_exe};
 use sqlx::{Row, SqlitePool};
 use std::collections::HashMap;
@@ -101,6 +105,9 @@ async fn assemble(pool: &SqlitePool, games: Vec<Game>) -> AppResult<Vec<GameView
         play_by_game.insert(gid, (total, runs));
     }
 
+    let direct = imports::direct_starts(pool).await?;
+    let streamed = streaming::linked_games(pool).await?;
+
     let mut out = Vec::with_capacity(games.len());
     for game in games {
         let primary_exe_path = game
@@ -112,7 +119,25 @@ async fn assemble(pool: &SqlitePool, games: Vec<Game>) -> AppResult<Vec<GameView
             .unwrap_or(false);
         let (playtime_s, session_count) = play_by_game.get(&game.id).copied().unwrap_or((0, 0));
 
+        let store = Store::from_id(&game.source);
+        let start_directly = store.is_some() && direct.contains(&game.id);
+        let ready = match store {
+            Some(_) if !start_directly => game
+                .install_path
+                .as_deref()
+                .is_some_and(|folder| Path::new(folder).is_dir()),
+            _ => exe_exists,
+        };
+
         out.push(GameView {
+            ready,
+            // These have no launcher in between; their file is all there is.
+            starts_with: store
+                .filter(|store| !matches!(store, Store::Gog | Store::Ea | Store::Itch))
+                .map(|store| store.name().to_string()),
+            start_directly,
+            icon_path: crate::art::game_icon(game.id).map(|path| path.display().to_string()),
+            in_sunshine: streamed.contains(&game.id),
             executables: exe_by_game.remove(&game.id).unwrap_or_default(),
             tags: tags_by_game.remove(&game.id).unwrap_or_default(),
             playtime_s,
@@ -214,7 +239,7 @@ pub async fn insert_manual_game(pool: &SqlitePool, new: NewGame) -> AppResult<i6
         .filter(|t| !t.is_empty())
         .unwrap_or_else(|| title_from_exe(&exe_path));
 
-    let install_path = path.parent().map(|p| crate::util::pretty_path(p));
+    let install_path = path.parent().map(crate::util::pretty_path);
     let file_size = std::fs::metadata(path).ok().map(|m| m.len() as i64);
     let now = now_unix();
 
@@ -437,6 +462,28 @@ pub async fn finish_session(
     Ok(())
 }
 
+/// Takes back a launch that came to nothing, because its launcher never started
+/// the game: it was not played, so it should not look as if it was.
+pub async fn discard_session(pool: &SqlitePool, session_id: i64) -> AppResult<()> {
+    let mut tx = pool.begin().await?;
+    let game: Option<i64> =
+        sqlx::query_scalar("DELETE FROM play_sessions WHERE id = ?1 RETURNING game_id")
+            .bind(session_id)
+            .fetch_optional(&mut *tx)
+            .await?;
+    if let Some(game) = game {
+        sqlx::query(
+            "UPDATE games SET launch_count = MAX(0, launch_count - 1), last_played_at = \
+             (SELECT MAX(started_at) FROM play_sessions WHERE game_id = ?1) WHERE id = ?1",
+        )
+        .bind(game)
+        .execute(&mut *tx)
+        .await?;
+    }
+    tx.commit().await?;
+    Ok(())
+}
+
 /// Called at startup: a session with no end time means GameDeck stopped without
 /// warning while a game was running. Keep the time that had been saved.
 pub async fn close_orphaned_sessions(pool: &SqlitePool) -> AppResult<u64> {
@@ -454,8 +501,6 @@ pub async fn close_orphaned_sessions(pool: &SqlitePool) -> AppResult<u64> {
 
 // ---------------------------------------------------------------- settings
 
-/// Used by the Sunshine and Moonlight stages.
-#[allow(dead_code)]
 pub async fn get_setting(pool: &SqlitePool, key: &str) -> AppResult<Option<String>> {
     let value: Option<String> = sqlx::query_scalar("SELECT value FROM settings WHERE key = ?1")
         .bind(key)
@@ -474,6 +519,13 @@ pub async fn set_setting(pool: &SqlitePool, key: &str, value: &str) -> AppResult
     .execute(pool)
     .await?;
     Ok(())
+}
+
+/// A yes/no setting, or `default` until the user has chosen.
+pub async fn is_on(pool: &SqlitePool, key: &str, default: bool) -> AppResult<bool> {
+    Ok(get_setting(pool, key)
+        .await?
+        .map_or(default, |value| value == "1"))
 }
 
 pub async fn all_settings(pool: &SqlitePool) -> AppResult<HashMap<String, String>> {
@@ -583,6 +635,24 @@ mod tests {
         let game = get_game(&pool, id).await.unwrap();
         assert_eq!((game.playtime_s, game.session_count), (60, 1));
         assert_eq!(game.game.launch_count, 1);
+    }
+
+    #[tokio::test]
+    async fn a_launch_that_came_to_nothing_leaves_no_trace() {
+        let (pool, id, _) = library().await;
+        let real = start_session(&pool, id, "hades.exe").await.unwrap();
+        finish_session(&pool, real, now_unix(), 600, None, "exited")
+            .await
+            .unwrap();
+        let before = get_game(&pool, id).await.unwrap();
+
+        let nothing = start_session(&pool, id, "").await.unwrap();
+        discard_session(&pool, nothing).await.unwrap();
+        discard_session(&pool, nothing).await.unwrap();
+        let after = get_game(&pool, id).await.unwrap();
+        assert_eq!(after.game.launch_count, 1);
+        assert_eq!(after.game.last_played_at, before.game.last_played_at);
+        assert_eq!((after.session_count, after.playtime_s), (1, 600));
     }
 
     #[tokio::test]

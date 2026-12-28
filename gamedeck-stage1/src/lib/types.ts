@@ -38,6 +38,15 @@ export interface GameView {
   sessionCount: number;
   primaryExePath: string | null;
   exeExists: boolean;
+  /** Can Play work right now? */
+  ready: boolean;
+  /** The launcher that starts it, by name. Null when GameDeck runs the file. */
+  startsWith: string | null;
+  /** The user chose to skip that launcher and run the file. */
+  startDirectly: boolean;
+  iconPath: string | null;
+  /** Offered to Moonlight through Sunshine on this PC. */
+  inSunshine: boolean;
 }
 
 export interface NewGame {
@@ -74,6 +83,8 @@ export interface RunningGame {
    * game. Shown as not running, so Play is available again straight away.
    */
   waiting: boolean;
+  /** Its launcher was asked for it a moment ago. The game is not there yet. */
+  starting: boolean;
 }
 
 export interface GameExited {
@@ -81,7 +92,7 @@ export interface GameExited {
   sessionId: number;
   durationS: number;
   exitCode: number | null;
-  endedReason: string;
+  endedReason: "exited" | "started_again" | "force_quit" | "never_started";
 }
 
 export interface ScanFolder {
@@ -90,6 +101,52 @@ export interface ScanFolder {
   maxDepth: number;
   enabled: boolean;
   addedAt: number;
+}
+
+/** Mirrors `library::Progress`: the search for games in the background. */
+export interface SearchProgress {
+  running: boolean;
+  label: string;
+  done: number;
+  /** 0 when it cannot be known. */
+  total: number;
+}
+
+/** Mirrors `library::Report`. */
+export interface SearchReport {
+  added: number;
+  returned: number;
+  gone: number;
+  problems: string[];
+  stopped: boolean;
+}
+
+export interface Launcher {
+  id: string;
+  name: string;
+  installed: boolean;
+  /** Its games are added automatically. */
+  included: boolean;
+  iconPath: string | null;
+}
+
+/** Mirrors `streaming::Status`. */
+export interface StreamingStatus {
+  sunshine: SunshineStatus | null;
+  moonlightInstalled: boolean;
+}
+
+export interface SunshineStatus {
+  running: boolean;
+  webPage: string;
+  signedInAs: string | null;
+  problem: string | null;
+  automatic: boolean;
+  listed: number;
+  /** Changes that wait for the user, because saving them needs administrator rights. */
+  waiting: number;
+  needsRestart: boolean;
+  streamingNow: boolean;
 }
 
 /** Shape every rejected command carries. */
@@ -101,8 +158,10 @@ export interface BackendError {
     | "tauri"
     | "user"
     | "missing_exe"
+    | "not_installed"
     | "permission_denied"
     | "launch"
+    | "sunshine"
     | "unknown_game"
     | "already_running";
   message: string;

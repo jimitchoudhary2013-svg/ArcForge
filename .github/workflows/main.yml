@@ -45,6 +45,11 @@ jobs:
           mkdir dist -Force
           cargo test --manifest-path src-tauri/Cargo.toml --test launcher
 
+      - name: Finding games, covers and Sunshine
+        env:
+          GAMEDECK_UNIT_TESTS: 1
+        run: cargo test --manifest-path src-tauri/Cargo.toml --lib
+
   windows:
     name: Installer
     runs-on: windows-latest

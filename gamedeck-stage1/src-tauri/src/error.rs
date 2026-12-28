@@ -1,4 +1,5 @@
 use crate::launcher::LaunchError;
+use crate::sunshine::{api::ApiError, file::FileError};
 use serde::ser::SerializeStruct;
 use serde::{Serialize, Serializer};
 
@@ -34,6 +35,18 @@ pub enum AppError {
     #[error(transparent)]
     Launch(#[from] LaunchError),
 
+    #[error(transparent)]
+    SunshineApi(#[from] ApiError),
+
+    #[error(transparent)]
+    SunshineFile(#[from] FileError),
+
+    /// A launcher's game that is not on this PC any more.
+    #[error(
+        "{title} isn't installed. Install it again in {launcher} and it will be ready here too."
+    )]
+    NotInstalled { title: String, launcher: String },
+
     #[error("No game with id {0} is in the library.")]
     UnknownGame(i64),
 
@@ -59,6 +72,8 @@ impl AppError {
             AppError::Launch(LaunchError::Missing(_)) => "missing_exe",
             AppError::Launch(LaunchError::AccessDenied(_)) => "permission_denied",
             AppError::Launch(_) => "launch",
+            AppError::SunshineApi(_) | AppError::SunshineFile(_) => "sunshine",
+            AppError::NotInstalled { .. } => "not_installed",
             AppError::UnknownGame(_) => "unknown_game",
             AppError::AlreadyRunning { .. } => "already_running",
         }

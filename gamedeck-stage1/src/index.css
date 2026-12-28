@@ -1,27 +1,30 @@
 @import "tailwindcss";
+@import "@fontsource-variable/archivo/wdth.css";
 
 /* Class-based dark mode: the app sets `.dark` on <html> itself so that
    "follow the system setting" stays our decision rather than the browser's. */
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  /* Light theme is the default set; `.dark` below overrides the same names. */
-  --color-surface-0: #f4f6fb;
+  /* Light theme is the default set; `.dark` below overrides the same names.
+     Surfaces stay neutral on purpose: the covers bring the colour. */
+  --color-surface-0: #f3f4f7;
   --color-surface-1: #ffffff;
-  --color-surface-2: #eef1f8;
-  --color-surface-3: #e2e7f2;
-  --color-ink-1: #141922;
-  --color-ink-2: #4d586b;
-  --color-ink-3: #7a869b;
-  --color-line: #d8dfec;
-  --color-accent: #1a6fc9;
+  --color-surface-2: #e9ebf1;
+  --color-surface-3: #dadee8;
+  --color-ink-1: #14171f;
+  --color-ink-2: #4b5262;
+  --color-ink-3: #6b7385;
+  --color-line: #d5d9e4;
+  --color-accent: #1f5fd0;
   --color-on-accent: #ffffff;
-  --color-accent-soft: #d8ebfd;
-  --color-danger: #c2322c;
-  --color-good: #117a52;
+  --color-danger: #b92b27;
+  --color-good: #0f7348;
+  --color-warn: #8a5a00;
 
-  --radius-card: 0.875rem;
-  --font-sans: "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --radius-card: 0.625rem;
+  --font-sans: "Segoe UI Variable Text", "Segoe UI", "Inter", system-ui, sans-serif;
+  --font-title: "Archivo Variable", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
 }
 
 :root {
@@ -30,19 +33,19 @@
 
 .dark {
   color-scheme: dark;
-  --color-surface-0: #0b0e14;
-  --color-surface-1: #121722;
-  --color-surface-2: #1a2130;
-  --color-surface-3: #232c3d;
-  --color-ink-1: #e7ecf6;
-  --color-ink-2: #9aa7bd;
-  --color-ink-3: #68748a;
-  --color-line: #232c3b;
-  --color-accent: #4cb8f8;
-  --color-on-accent: #06121c;
-  --color-accent-soft: #10293d;
-  --color-danger: #ff6b63;
-  --color-good: #4ad8a0;
+  --color-surface-0: #101218;
+  --color-surface-1: #171a22;
+  --color-surface-2: #20242e;
+  --color-surface-3: #2c313e;
+  --color-ink-1: #eceef4;
+  --color-ink-2: #a4abbb;
+  --color-ink-3: #7d8597;
+  --color-line: #292e3a;
+  --color-accent: #7aa7ff;
+  --color-on-accent: #0a0d14;
+  --color-danger: #ff7a70;
+  --color-good: #57d59b;
+  --color-warn: #f0b94a;
 }
 
 html,
@@ -56,8 +59,14 @@ body {
   overflow: hidden;
 }
 
-/* A focus ring that is always visible, including for gamepad/arrow-key
-   navigation in a later stage, which is why it is not :focus-visible only. */
+/* Titles are set wide, like the lettering on a box. */
+.title {
+  font-family: var(--font-title);
+  font-stretch: 112%;
+  font-weight: 680;
+  letter-spacing: -0.012em;
+}
+
 :focus {
   outline: none;
 }
@@ -66,6 +75,13 @@ body {
 .focusable[data-focused="true"] {
   outline: 2px solid var(--color-accent);
   outline-offset: 2px;
+}
+
+/* On a cover the ring needs to stand out from any picture. */
+.focusable-on-art:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: -4px;
+  box-shadow: inset 0 0 0 6px rgb(0 0 0 / 0.55);
 }
 
 /* Drawn by us so it matches both themes. */
@@ -84,6 +100,8 @@ body {
 }
 ::-webkit-scrollbar-thumb {
   background: var(--color-surface-3);
+  border: 2px solid transparent;
+  background-clip: padding-box;
   border-radius: 999px;
 }
 ::-webkit-scrollbar-track {

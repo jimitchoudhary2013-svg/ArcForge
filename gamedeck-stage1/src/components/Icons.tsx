@@ -106,3 +106,101 @@ export const ControllerIcon = (p: IconProps) => (
     <path d="M8 11v2M7 12h2M15.5 11.5v.1M17.5 13v.1" />
   </Svg>
 );
+
+export const HeartIcon = ({ filled, ...p }: IconProps & { filled?: boolean }) => (
+  <Svg {...p}>
+    <path
+      d="M12 20s-7.5-4.6-9-9.2C2 7.4 4.2 5 7 5c2 0 3.8 1.1 5 3 1.2-1.9 3-3 5-3 2.8 0 5 2.4 4 5.8-1.5 4.6-9 9.2-9 9.2z"
+      fill={filled ? "currentColor" : "none"}
+    />
+  </Svg>
+);
+
+export const ClockIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <circle cx="12" cy="12" r="8" />
+    <path d="M12 7.5V12l3 2" />
+  </Svg>
+);
+
+export const ShelfIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <rect x="4" y="4" width="4.5" height="16" rx="1" />
+    <rect x="10.5" y="4" width="4.5" height="16" rx="1" />
+    <path d="m17.5 5.2 3.3 14.3" />
+  </Svg>
+);
+
+export const ScreenIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M4 9V7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-4" />
+    <path d="M4 13a6 6 0 0 1 6 6M4 17a2 2 0 0 1 2 2" />
+  </Svg>
+);
+
+export const GearIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <circle cx="12" cy="12" r="3" />
+    <path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M18.4 5.6l-1.8 1.8M7.4 16.6l-1.8 1.8" />
+  </Svg>
+);
+
+export const RefreshIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M20 11a8 8 0 0 0-14.3-4L4 8.5M4 4.5v4h4M4 13a8 8 0 0 0 14.3 4l1.7-1.5M20 19.5v-4h-4" />
+  </Svg>
+);
+
+export const OpenIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M14 4h6v6M20 4l-9 9M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4" />
+  </Svg>
+);
+
+export const PictureIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <rect x="4" y="4" width="16" height="16" rx="2" />
+    <circle cx="9" cy="9.5" r="1.5" />
+    <path d="m5 18 5-5 3 3 2.5-2.5L20 18" />
+  </Svg>
+);
+
+export const HiddenIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M4 4l16 16M10 6.2A9.6 9.6 0 0 1 12 6c5 0 8.5 6 8.5 6a16 16 0 0 1-2.7 3.3M6.5 7.8A15.6 15.6 0 0 0 3.5 12s3.5 6 8.5 6c1.4 0 2.7-.5 3.8-1.1" />
+  </Svg>
+);
+
+export const AwayIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M12 4v10M8 10.5l4 4 4-4" />
+    <path d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+  </Svg>
+);
+
+export const HandIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M4 7.5a2 2 0 0 1 2-2h3.5l2 2H18a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z" />
+    <path d="M12 11v5M9.5 13.5h5" />
+  </Svg>
+);
+
+export const SlidersIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M4 8h9M17 8h3M4 16h3M11 16h9" />
+    <circle cx="15" cy="8" r="2" />
+    <circle cx="9" cy="16" r="2" />
+  </Svg>
+);
+
+export const CheckIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="m5 12.5 4.5 4.5L19 7.5" />
+  </Svg>
+);
+
+export const SpinnerIcon = ({ className }: IconProps) => (
+  <Svg className={`motion-safe:animate-spin ${className ?? ""}`}>
+    <path d="M12 4a8 8 0 1 1-8 8" />
+  </Svg>
+);

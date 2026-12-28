@@ -70,6 +70,17 @@ pub struct GameView {
     pub primary_exe_path: Option<String>,
     /// False when the game was uninstalled or its drive is not mounted.
     pub exe_exists: bool,
+    /// Can Play work? A game from a launcher needs its folder, any other game
+    /// its file.
+    pub ready: bool,
+    /// The launcher that starts it, by name. `None`: GameDeck runs the file.
+    pub starts_with: Option<String>,
+    /// The user chose to skip that launcher and run the file.
+    pub start_directly: bool,
+    /// The icon Windows shows for it, for games without a cover.
+    pub icon_path: Option<String>,
+    /// Offered to Moonlight through Sunshine on this PC.
+    pub in_sunshine: bool,
 }
 
 #[derive(Debug, Clone, Serialize, FromRow)]
@@ -127,6 +138,8 @@ pub struct RunningGame {
     /// Nothing is running right now, but a launcher may be about to start the
     /// real game, so the session has not been closed yet.
     pub waiting: bool,
+    /// Its launcher was asked for it a moment ago. The game is not there yet.
+    pub starting: bool,
 }
 
 /// Emitted once a game stops.
@@ -137,5 +150,6 @@ pub struct GameExited {
     pub session_id: i64,
     pub duration_s: i64,
     pub exit_code: Option<i64>,
+    /// 'exited', 'force_quit' or 'never_started'.
     pub ended_reason: String,
 }

@@ -5,7 +5,7 @@
 #[path = "../src/launcher/mod.rs"]
 mod launcher;
 
-use launcher::{launch, GameStatus, LaunchError, LaunchedGame, SpawnRequest};
+use launcher::{ask, launch, Ask, AskRequest, GameStatus, LaunchError, LaunchedGame, SpawnRequest};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
@@ -164,6 +164,118 @@ fn a_job_follows_children_after_their_launcher_exits() {
         == GameStatus::Running { handed_off: true }));
     game.kill().unwrap();
     assert!(wait_until_dead(&mut game));
+}
+
+/// Steam, Epic and the rest: we ask, they start the game, we follow the game
+/// and leave the launcher alone.
+#[test]
+fn a_game_started_through_its_launcher_is_followed_without_the_launcher() {
+    if cfg!(not(windows)) {
+        // Stands in for Windows' shell.
+        std::env::set_var("GAMEDECK_OPEN", "/usr/bin/env");
+    }
+    let game_dir = game_folder("asked");
+    let store_dir = game_folder("store");
+    let store = store_dir.join("overlay.exe");
+    let request = AskRequest {
+        ask: Ask::Program {
+            exe: store.clone(),
+            args: sleep_args(25),
+            open_first: false,
+        },
+        exe: None,
+        install_dir: Some(game_dir.clone()),
+    };
+
+    let mut game = ask(&request).unwrap();
+    assert_eq!(game.poll(), GameStatus::Starting);
+    std::thread::sleep(Duration::from_secs(3));
+    assert_eq!(
+        game.poll(),
+        GameStatus::Starting,
+        "the launcher is not the game"
+    );
+    assert!(!game.was_seen());
+    assert_eq!(launcher::count_running(&store), 1);
+
+    let mut real_game = Bystander::start(&game_dir.join("bin").join("realgame.exe"));
+    assert!(wait_for(&mut game, 15, |s| matches!(
+        s,
+        GameStatus::Running { .. }
+    )));
+    assert!(game.was_seen());
+    assert!(
+        game.played() < Duration::from_secs(2),
+        "time in the launcher is not playtime: {:?}",
+        game.played()
+    );
+
+    game.kill().unwrap();
+    std::thread::sleep(Duration::from_secs(1));
+    assert!(!real_game.is_running(), "force quit should stop the game");
+    assert_eq!(launcher::count_running(&store), 1, "and only the game");
+}
+
+/// Pressing Play while the game is already open picks that game up.
+#[test]
+fn a_game_that_is_already_open_counts_as_started() {
+    if cfg!(not(windows)) {
+        std::env::set_var("GAMEDECK_OPEN", "/usr/bin/env");
+    }
+    let dir = game_folder("already");
+    let exe = dir.join("bin").join("realgame.exe");
+    let mut open = Bystander::start(&exe);
+    let mut other = Bystander::start(&dir.join("overlay.exe"));
+    std::thread::sleep(Duration::from_millis(500));
+
+    let mut game = ask(&AskRequest {
+        ask: Ask::Program {
+            exe: dir.join("launcher.exe"),
+            args: sleep_args(0),
+            open_first: false,
+        },
+        exe: Some(exe),
+        install_dir: Some(dir),
+    })
+    .unwrap();
+    assert!(wait_for(&mut game, 10, |s| matches!(
+        s,
+        GameStatus::Running { .. }
+    )));
+    game.kill().unwrap();
+    std::thread::sleep(Duration::from_secs(1));
+    assert!(!open.is_running());
+    assert!(wait_until_dead(&mut game));
+    assert!(
+        other.is_running(),
+        "something that was open before is left alone"
+    );
+}
+
+#[test]
+fn a_launcher_that_is_gone_says_so() {
+    let result = ask(&AskRequest {
+        ask: Ask::Program {
+            exe: std::env::temp_dir().join("no-such-launcher.exe"),
+            args: vec![],
+            open_first: true,
+        },
+        exe: None,
+        install_dir: None,
+    });
+    assert!(matches!(result, Err(LaunchError::Missing(_))));
+}
+
+/// What happens when Steam was uninstalled but its games are still listed.
+#[cfg(windows)]
+#[test]
+fn a_link_nothing_handles_is_an_error() {
+    let result = ask(&AskRequest {
+        ask: Ask::Link("gamedeck-test-no-such-launcher://play/1".into()),
+        exe: None,
+        install_dir: None,
+    });
+    assert!(result.is_err());
 }
 
 #[test]
