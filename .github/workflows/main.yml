@@ -5,6 +5,11 @@ on:
     branches: ["**"]
   workflow_dispatch:
 
+# The app lives in this folder, not at the top of the repository.
+defaults:
+  run:
+    working-directory: gamedeck-stage1
+
 jobs:
   windows:
     runs-on: windows-latest
@@ -24,7 +29,7 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: "src-tauri -> target"
+          workspaces: "gamedeck-stage1/src-tauri -> target"
 
       - run: pnpm install
 
@@ -34,5 +39,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: GameDeck-windows-installer
-          path: src-tauri/target/release/bundle/nsis/*-setup.exe
+          path: gamedeck-stage1/src-tauri/target/release/bundle/nsis/*-setup.exe
           if-no-files-found: error
