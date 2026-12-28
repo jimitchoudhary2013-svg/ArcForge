@@ -14,7 +14,8 @@ import { StreamingPage } from "./components/StreamingPage";
 import { Toast } from "./components/Toast";
 import { TopBar } from "./components/TopBar";
 import { Welcome } from "./components/Welcome";
-import { primaryButton } from "./components/Dialog";
+import { ghostButton, primaryButton } from "./components/Dialog";
+import { OpenIcon } from "./components/Icons";
 import { useDroppedCovers } from "./hooks/useDroppedCovers";
 import { useLibrary } from "./hooks/useLibrary";
 import { useStreaming } from "./hooks/useStreaming";
@@ -118,6 +119,10 @@ export default function App() {
   };
 
   const sunshine = streaming.status?.sunshine;
+  const openable =
+    view.kind === "launcher" && !query.trim()
+      ? library.launchers.find((launcher) => launcher.id === view.id && launcher.installed)
+      : undefined;
 
   // A different list starts at its top.
   const page = useRef<HTMLElement>(null);
@@ -192,13 +197,24 @@ export default function App() {
                   onFavorite={onFavorite}
                 />
               )}
-              <div className="mb-5 flex items-baseline gap-4">
+              <div className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-2">
                 <h2 className="title text-xl text-ink-1">
                   {heading(view, query, library.launchers)}
                 </h2>
-                <span className="text-sm tabular-nums text-ink-3">{visible.length}</span>
+                <span className="mr-auto pt-0.5 text-sm tabular-nums text-ink-3">
+                  {visible.length}
+                </span>
+                {openable && (
+                  <button
+                    type="button"
+                    onClick={() => void library.openLauncher(openable)}
+                    className={ghostButton}
+                  >
+                    <OpenIcon /> Open {openable.name}
+                  </button>
+                )}
                 {!query.trim() && view.kind !== "recent" && visible.length > 1 && (
-                  <label className="ml-auto flex items-center gap-2 text-sm text-ink-2">
+                  <label className="flex items-center gap-2 text-sm text-ink-2">
                     Sort by
                     <select
                       value={sort}

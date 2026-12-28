@@ -194,6 +194,14 @@ await step("Starting a game directly, and closing it yourself", async () => {
   await until("the time to be saved", async () => /Under a minute, today/.test(await card("Brick Alley")), 60);
 });
 
+await step("Opening a launcher itself", async () => {
+  await app.press("Steam");
+  await app.press("Open Steam");
+  await until("Steam to be open", () => running("steam"), 15);
+  powershell("Stop-Process -Name steam");
+  await app.press("Library");
+});
+
 // ------------------------------------------------------------------ settings
 
 await step("Starting with Windows", async () => {

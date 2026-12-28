@@ -13,7 +13,7 @@ use crate::stores::{StartWith, Store};
 use crate::sunshine::api::{self, Api, ApiError};
 use crate::sunshine::plan::{self, Change, Run, Wanted};
 use crate::sunshine::{self, file, Install};
-use crate::util::now_unix;
+use crate::util::{in_parallel, now_unix};
 use crate::{launcher, moonlight};
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -119,9 +119,16 @@ async fn wanted(state: &AppState) -> AppResult<Vec<(i64, Wanted)>> {
         for view in &games {
             *times.entry(view.game.title.to_lowercase()).or_default() += 1;
         }
+        // Slow the first time, when every picture still has to be made.
+        let pictures = in_parallel(&games, |view| {
+            let cover = view.game.cover_path.as_deref().map(Path::new);
+            art::sunshine_picture(view.game.id, &view.game.title, cover)
+                .map(|path| path.display().to_string())
+        });
         games
             .iter()
-            .filter_map(|view| {
+            .zip(pictures)
+            .filter_map(|(view, picture)| {
                 // The same game from two launchers has to be told apart.
                 let twice = times
                     .get(&view.game.title.to_lowercase())
@@ -130,14 +137,12 @@ async fn wanted(state: &AppState) -> AppResult<Vec<(i64, Wanted)>> {
                     Some(store) if twice => format!("{} ({})", view.game.title, store.name()),
                     _ => view.game.title.clone(),
                 };
-                let cover = view.game.cover_path.as_deref().map(Path::new);
                 Some((
                     view.game.id,
                     Wanted {
                         key: key_of(view)?,
                         run: how_to_run(&pc, view)?,
-                        picture: art::sunshine_picture(view.game.id, &view.game.title, cover)
-                            .map(|path| path.display().to_string()),
+                        picture,
                         name,
                     },
                 ))

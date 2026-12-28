@@ -6,7 +6,7 @@ import type { SunshineStatus } from "../lib/types";
 import type { Streaming } from "../hooks/useStreaming";
 import { Section, Switch } from "./Controls";
 import { Dialog, Field, dangerButton, ghostButton, inputClass, primaryButton } from "./Dialog";
-import { CheckIcon, OpenIcon, WarningIcon } from "./Icons";
+import { CheckIcon, OpenIcon, SpinnerIcon, WarningIcon } from "./Icons";
 
 const GET_SUNSHINE = "https://github.com/LizardByte/Sunshine/releases/latest";
 const GET_MOONLIGHT = "https://moonlight-stream.org";
@@ -113,6 +113,8 @@ function Sunshine({
 }) {
   const { busy, change, open } = streaming;
   const [askRestart, setAskRestart] = useState(false);
+  /** Where the switch is going. The first time takes a while. */
+  const [switching, setSwitching] = useState<boolean | null>(null);
   const games = (count: number) => `${count} ${count === 1 ? "game" : "games"}`;
   const nothingShared = !sunshine.automatic && sunshine.listed === 0 && sunshine.waiting === 0;
 
@@ -121,12 +123,20 @@ function Sunshine({
       <Switch
         label="Add my games to Moonlight automatically"
         hint="Everything in your library shows up in Moonlight with its cover, and new games follow by themselves. To leave one out, open its details here."
-        checked={sunshine.automatic}
+        checked={switching ?? sunshine.automatic}
         disabled={busy}
-        onChange={(on) => void change(() => api.setSunshineAutomatic(on))}
+        onChange={(on) => {
+          setSwitching(on);
+          void change(() => api.setSunshineAutomatic(on)).then(() => setSwitching(null));
+        }}
       />
 
-      {sunshine.problem ? (
+      {switching !== null ? (
+        <p role="status" className="flex items-center gap-2.5 text-sm text-ink-2">
+          <SpinnerIcon className="text-accent" />
+          {switching ? "Adding your games and their covers…" : "Taking your games out…"}
+        </p>
+      ) : sunshine.problem ? (
         <Note tone="warn">
           {sunshine.problem}
           {sunshine.signedInAs && (

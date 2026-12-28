@@ -10,6 +10,7 @@ use image::{DynamicImage, ImageReader, Limits, Rgb, RgbImage};
 use sha2::{Digest, Sha256};
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::OnceLock;
 use std::time::Duration;
 
@@ -174,9 +175,14 @@ fn fingerprint(bytes: &[u8]) -> String {
 
 /// Never leaves half a file behind if the PC loses power.
 pub fn write_whole(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    let part = path.with_extension("part");
-    std::fs::write(&part, bytes)?;
-    std::fs::rename(&part, path)
+    // Two games can share a picture and be saved at the same time.
+    static COUNT: AtomicU32 = AtomicU32::new(0);
+    let part = path.with_extension(format!("part{}", COUNT.fetch_add(1, Ordering::Relaxed)));
+    let saved = std::fs::write(&part, bytes).and_then(|()| std::fs::rename(&part, path));
+    if saved.is_err() {
+        let _ = std::fs::remove_file(&part);
+    }
+    saved
 }
 
 /// Reads a picture the user picked or dropped, or one from a launcher's cache.

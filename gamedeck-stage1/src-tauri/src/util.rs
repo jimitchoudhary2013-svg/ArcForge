@@ -181,9 +181,59 @@ pub fn dir_size(path: &Path, max_entries: usize) -> Option<i64> {
     Some(total)
 }
 
+/// Runs `work` for every item on all cores but one, and returns the results in
+/// the order of the items.
+pub fn in_parallel<T: Sync, R: Send>(items: &[T], work: impl Fn(&T) -> R + Sync) -> Vec<R> {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let cores = std::thread::available_parallelism().map_or(2, |cores| cores.get());
+    let workers = cores.saturating_sub(1).clamp(1, items.len().max(1));
+    let next = AtomicUsize::new(0);
+    let mut results: Vec<(usize, R)> = std::thread::scope(|scope| {
+        let running: Vec<_> = (0..workers)
+            .map(|_| {
+                scope.spawn(|| {
+                    let mut done = Vec::new();
+                    loop {
+                        let index = next.fetch_add(1, Ordering::Relaxed);
+                        let Some(item) = items.get(index) else {
+                            return done;
+                        };
+                        done.push((index, work(item)));
+                    }
+                })
+            })
+            .collect();
+        running
+            .into_iter()
+            .flat_map(|worker| {
+                worker
+                    .join()
+                    .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+            })
+            .collect()
+    });
+    results.sort_unstable_by_key(|(index, _)| *index);
+    results.into_iter().map(|(_, result)| result).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parallel_results_keep_their_order() {
+        let items: Vec<u64> = (0..200).collect();
+        let slow_start = |item: &u64| {
+            std::thread::sleep(std::time::Duration::from_micros(200 - item));
+            item * 2
+        };
+        let doubled = in_parallel(&items, slow_start);
+        assert_eq!(
+            doubled,
+            items.iter().map(|item| item * 2).collect::<Vec<_>>()
+        );
+        assert!(in_parallel(&[], |item: &u64| *item).is_empty());
+    }
 
     #[test]
     fn split_args_handles_quotes_and_spacing() {
