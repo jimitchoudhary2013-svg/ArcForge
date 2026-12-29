@@ -56,7 +56,7 @@ export function AccountPage({ account, games, onSignIn, onLeave }: AccountPagePr
 /** Words on the left, the person's own shelf on the right. */
 function Stage({ games, children }: { games: GameView[]; children: ReactNode }) {
   return (
-    <div className="relative flex min-h-screen items-center overflow-hidden">
+    <div className="relative flex min-h-screen items-center overflow-clip">
       <Shelf games={games} />
       <div className="relative w-[min(34rem,100%)] px-9 py-10 lg:ml-[4vw]">{children}</div>
     </div>

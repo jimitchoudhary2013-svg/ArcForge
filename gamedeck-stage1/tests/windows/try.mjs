@@ -91,6 +91,10 @@ powershell(`New-Item -Force 'HKLM:\\Software\\Policies\\Microsoft\\Edge\\WebView
   'gamedeck.exe', 'ARCFORGE.exe' | ForEach-Object {
     Set-ItemProperty 'HKLM:\\Software\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArguments' $_ '--remote-debugging-port=${PORT}' }`);
 
+// Edge would show its own welcome instead of the page.
+powershell(`if (!(Test-Path 'HKLM:\\Software\\Policies\\Microsoft\\Edge')) { New-Item 'HKLM:\\Software\\Policies\\Microsoft\\Edge' | Out-Null }
+  Set-ItemProperty 'HKLM:\\Software\\Policies\\Microsoft\\Edge' HideFirstRunExperience 1 -Type DWord`);
+
 // The stores are out of reach on purpose: what the app does without them is
 // worth testing, and they are not there for a test to lean on.
 const HOSTS = "C:\\Windows\\System32\\drivers\\etc\\hosts";
@@ -182,8 +186,10 @@ await step("The sign-in screen, once, by itself", async () => {
   await app.press("Cancel");
   await app.says("Put your name on it", 10);
   await until("the way back to be closed", () => doors().length === 0, 10);
+  const slid = await app.run(`[...document.querySelectorAll("main, main *")].filter((e) => e.scrollTop > 0).length`);
+  check("the screen didn't slide", slid === 0, slid);
   check("nothing went wrong on screen", !/said no|didn't work|can't be reached/.test(await app.text()), await app.text());
-  powershell("Stop-Process -Name msedge, chrome, firefox -Force -ErrorAction SilentlyContinue");
+  powershell("Get-Process msedge, chrome, firefox -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue; exit 0");
   await app.press("Not now");
   await quit();
   await open();
