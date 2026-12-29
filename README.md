@@ -8,7 +8,7 @@ A game launcher for Windows 11 and 10. Your games from Steam, Epic and nine othe
 
 ## Download
 
-1. Sign in to GitHub, then **[download ARCFORGE 0.4.0](https://github.com/jimitchoudhary2013-svg/gamedeck/actions/runs/52481646690/artifacts/18128068431)**.
+1. Sign in to GitHub, then **[download ARCFORGE 1.4.3](https://github.com/jimitchoudhary2013-svg/gamedeck/actions/runs/52481646690/artifacts/18128068431)**.
 2. Right-click the downloaded file, choose **Extract All**, and open **ARCFORGE_0.4.0_x64-setup.exe**.
 3. If Windows says it "protected your PC", click **More info**, then **Run anyway**. It appears because the app isn't signed yet.
 
