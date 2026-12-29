@@ -173,6 +173,7 @@ export function TopStrip({ query, onQueryChange, canGoBack, onBack, onHome, acco
           <button
             type="button"
             onClick={onAccount}
+            aria-label={account.signedIn ? undefined : "Sign in to ARCFORGE"}
             className={`focusable-on-art h-10 whitespace-nowrap rounded-full px-5 text-sm font-semibold ${pill}`}
           >
             {!account.signedIn ? "Sign in" : account.offline ? "No connection" : "Finish profile"}
