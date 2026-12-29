@@ -172,6 +172,12 @@ await step("Installing", async () => {
 // rest is in src/account/tests.rs, which also runs on Windows, with the real
 // Credential Manager.
 await step("The sign-in screen, once, by itself", async () => {
+  if (older) {
+    // ARCFORGE already offered it, and Galideck remembers that.
+    await sleep(4000);
+    check("it doesn't ask again after the update", !(await app.text()).includes("Put your name on it"), await app.text());
+    await app.press("Sign in to Galideck");
+  }
   await app.says("Put your name on it", 30);
   await sleep(1500);
   await app.picture(join(pictures, "0a-sign-in.png"));
