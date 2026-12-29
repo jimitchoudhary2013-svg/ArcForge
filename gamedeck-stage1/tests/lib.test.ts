@@ -134,7 +134,7 @@ test("sorting never changes the list it was given", () => {
   assert.deepEqual(games.map((entry) => entry.id), [1, 2]);
 });
 
-test("time played before ARCFORGE is not made up", () => {
+test("time played before Galideck is not made up", () => {
   const now = new Date(2026, 11, 28, 9);
   const yesterday = new Date(2026, 11, 27, 20).getTime() / 1000;
   assert.equal(formatPlayed(0, null, now), null);

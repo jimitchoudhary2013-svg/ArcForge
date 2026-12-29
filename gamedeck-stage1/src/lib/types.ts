@@ -40,7 +40,7 @@ export interface GameView {
   exeExists: boolean;
   /** Can Play work right now? */
   ready: boolean;
-  /** The launcher that starts it, by name. Null when ARCFORGE runs the file. */
+  /** The launcher that starts it, by name. Null when Galideck runs the file. */
   startsWith: string | null;
   /** The user chose to skip that launcher and run the file. */
   startDirectly: boolean;

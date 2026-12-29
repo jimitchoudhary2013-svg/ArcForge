@@ -1,16 +1,16 @@
 //! Sign-ins, kept by Windows Credential Manager. They are never written to
-//! ARCFORGE's own files, and never sent to the window.
+//! Galideck's own files, and never sent to the window.
 
 /// One sign-in's place in Credential Manager.
 #[derive(Clone, Copy)]
 pub struct Drawer(&'static str);
 
 impl Drawer {
-    // The name from before ARCFORGE was called that. Changing it would lose the
+    // The name from before Galideck was called that. Changing it would lose the
     // sign-in people already saved.
     pub const SUNSHINE: Drawer = Drawer("GameDeck/Sunshine");
-    /// The person's own ARCFORGE account: who it is, and the token that signs
-    /// them in again.
+    /// The person's own Galideck account: who it is, and the token that signs
+    /// them in again. The name is from when Galideck was called ARCFORGE.
     pub const ACCOUNT: Drawer = Drawer("ARCFORGE/Account");
 
     /// Tests never touch the real ones.
@@ -121,7 +121,7 @@ mod platform {
 
         #[test]
         fn a_sign_in_comes_back_as_it_was_saved() {
-            let drawer = Drawer("ARCFORGE/Test of saving");
+            let drawer = Drawer("Galideck/Test of saving");
             let sign_in = SignIn {
                 username: "J\u{fc}rgen".into(),
                 password: "p\u{e4}ss \u{1f600} \"word\"".into(),
@@ -139,7 +139,7 @@ mod platform {
 }
 
 /// Non-Windows build: remembered until the program closes. While developing,
-/// `ARCFORGE_SECRETS` can name a folder instead, to try out restarting.
+/// `GALIDECK_SECRETS` can name a folder instead, to try out restarting.
 #[cfg(not(windows))]
 mod platform {
     use super::{Drawer, SignIn};
@@ -155,7 +155,7 @@ mod platform {
 
     impl Drawer {
         fn file(self) -> Option<PathBuf> {
-            let folder = std::env::var_os("ARCFORGE_SECRETS").filter(|_| cfg!(debug_assertions))?;
+            let folder = std::env::var_os("GALIDECK_SECRETS").filter(|_| cfg!(debug_assertions))?;
             Some(PathBuf::from(folder).join(self.0.replace('/', "-")))
         }
 

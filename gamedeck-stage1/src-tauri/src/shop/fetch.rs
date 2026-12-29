@@ -96,7 +96,7 @@ impl Shop {
             }
         }
         let json = serde_json::from_slice(&bytes)
-            .map_err(|_| format!("{store} answered in a way ARCFORGE doesn't understand."))?;
+            .map_err(|_| format!("{store} answered in a way Galideck doesn't understand."))?;
         Ok((bytes, json))
     }
 }
@@ -124,11 +124,11 @@ fn forget_old(folder: &Path) {
     }
 }
 
-/// While developing without the internet, `ARCFORGE_STORE` can name a folder of
+/// While developing without the internet, `GALIDECK_STORE` can name a folder of
 /// saved answers, listed in its `index.json`. Not part of the released app.
 #[cfg(debug_assertions)]
 fn sample(url: &str) -> Option<Result<Value, String>> {
-    let folder = PathBuf::from(std::env::var_os("ARCFORGE_STORE")?);
+    let folder = PathBuf::from(std::env::var_os("GALIDECK_STORE")?);
     let read = |name: &str| -> Option<Value> {
         serde_json::from_slice(&std::fs::read(folder.join(name)).ok()?).ok()
     };

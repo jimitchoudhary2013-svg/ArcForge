@@ -1,7 +1,7 @@
-//! The person's ARCFORGE account: signing in with Google, staying signed in,
+//! The person's Galideck account: signing in with Google, staying signed in,
 //! and the profile. Nothing in the library needs any of this.
 //!
-//! What lets ARCFORGE sign in again is kept by Windows Credential Manager. The
+//! What lets Galideck sign in again is kept by Windows Credential Manager. The
 //! short-lived token used for everything else only exists in memory, and
 //! neither is ever sent to the window.
 
@@ -129,7 +129,7 @@ impl Account {
         let challenge = BASE64_URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()));
         let callback = Callback::open(&secret).await.map_err(|err| {
             other(format!(
-                "ARCFORGE couldn't get ready for the browser: {err}"
+                "Galideck couldn't get ready for the browser: {err}"
             ))
         })?;
         let signing_in = SigningIn {
@@ -154,7 +154,7 @@ impl Account {
             Outcome::Failed(why) => {
                 eprintln!("sign-in refused by the server: {why}");
                 Err(other(if why.starts_with("Unable to exchange") {
-                    "Google and ARCFORGE's server don't agree at the moment. Try again later."
+                    "Google and Galideck's server don't agree at the moment. Try again later."
                         .to_string()
                 } else if why.to_lowercase().contains("banned") {
                     "This account is banned.".to_string()
@@ -166,7 +166,7 @@ impl Account {
         match &result {
             Ok(_) => {
                 visit
-                    .reply("You're in.", "Go back to ARCFORGE. You can close this tab.")
+                    .reply("You're in.", "Go back to Galideck. You can close this tab.")
                     .await;
             }
             Err(AccountError::Cancelled) => {
@@ -178,7 +178,7 @@ impl Account {
                 visit
                     .reply(
                         "That didn't work.",
-                        "Go back to ARCFORGE to see what happened.",
+                        "Go back to Galideck to see what happened.",
                     )
                     .await;
             }

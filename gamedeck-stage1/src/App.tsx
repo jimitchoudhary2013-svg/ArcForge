@@ -506,7 +506,7 @@ function LibraryFailed({ onRetry }: { onRetry: () => void }) {
     <div className="max-w-md">
       <h1 className="title text-2xl text-ink-1">Your library didn't load</h1>
       <p className="mt-2 text-sm leading-relaxed text-ink-2">
-        Your games and playtime are still saved. Try again, and restart ARCFORGE if it keeps
+        Your games and playtime are still saved. Try again, and restart Galideck if it keeps
         happening.
       </p>
       <button type="button" onClick={onRetry} className={`${primaryButton} mt-5`}>

@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "ARCFORGE",
-  "version": "0.4.0",
+  "productName": "Galideck",
+  "version": "0.5.0",
   "identifier": "dev.gamedeck.app",
   "build": {
     "beforeDevCommand": "pnpm dev",
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "ARCFORGE",
+        "title": "Galideck",
         "width": 1440,
         "height": 900,
         "minWidth": 940,
@@ -56,7 +56,7 @@
         "installerHooks": "windows/hooks.nsh"
       }
     },
-    "publisher": "ARCFORGE"
+    "publisher": "Galideck"
   },
-  "mainBinaryName": "ARCFORGE"
+  "mainBinaryName": "Galideck"
 }

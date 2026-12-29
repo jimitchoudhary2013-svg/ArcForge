@@ -51,7 +51,7 @@ export class Window {
     await window.send("Runtime.enable");
     await window.send("Page.enable");
     await until("the first page", () =>
-      window.run('Boolean(window.__TAURI_INTERNALS__) && /GameDeck|ARCFORGE/.test(document.body.innerText)'),
+      window.run('Boolean(window.__TAURI_INTERNALS__) && /GameDeck|ARCFORGE|Galideck/.test(document.body.innerText)'),
     );
     return window;
   }

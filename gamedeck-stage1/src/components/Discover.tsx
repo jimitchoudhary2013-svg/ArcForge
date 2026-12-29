@@ -284,7 +284,7 @@ function SwitchedOff({ onSettings }: { onSettings: () => void }) {
     <div className="flex min-h-[80vh] max-w-2xl flex-col justify-center px-9">
       <h1 className="shout text-[clamp(3rem,8vw,7rem)] text-ink-1">Discover</h1>
       <p className="mt-6 max-w-prose text-[15px] leading-relaxed text-ink-2">
-        You switched this off, so ARCFORGE isn't asking any store anything. Turn it on in Settings
+        You switched this off, so Galideck isn't asking any store anything. Turn it on in Settings
         to see what's trending and what's free.
       </p>
       <button type="button" onClick={onSettings} className={`${primaryButton} mt-6 self-start`}>

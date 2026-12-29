@@ -1,6 +1,6 @@
 //! Sunshine's own API, on this PC only.
 //!
-//! Sunshine makes its own certificate, which nobody vouches for. ARCFORGE
+//! Sunshine makes its own certificate, which nobody vouches for. Galideck
 //! remembers the one it saw when the user signed in, and refuses to send the
 //! password to anything that shows a different one.
 
@@ -18,7 +18,7 @@ pub enum ApiError {
     WrongPassword,
     #[error("Sunshine has no user name and password yet. Open Sunshine's page, create them there, then come back.")]
     NotSetUp,
-    #[error("Something is answering in Sunshine's place, or Sunshine was reinstalled. ARCFORGE didn't send your password. Sign in again to trust it.")]
+    #[error("Something is answering in Sunshine's place, or Sunshine was reinstalled. Galideck didn't send your password. Sign in again to trust it.")]
     CertificateChanged,
     #[error("Sunshine doesn't allow this PC to change its settings. Check \"Origin Web UI Allowed\" in Sunshine's network settings.")]
     NotAllowed,

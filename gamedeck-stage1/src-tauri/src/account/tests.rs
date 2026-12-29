@@ -190,7 +190,7 @@ impl Setup {
         }
     }
 
-    /// ARCFORGE as it is right after starting.
+    /// Galideck as it is right after starting.
     fn start(&self) -> Account {
         Account::with(&self.folder.root, Cloud::at(&self.address), self.drawer)
     }
@@ -237,7 +237,7 @@ impl Setup {
 
 #[tokio::test]
 async fn signing_in_lasts_through_restarts_until_signing_out() {
-    let setup = Setup::new("ARCFORGE/Test restart").await;
+    let setup = Setup::new("Galideck/Test restart").await;
     let account = setup.start();
     assert_eq!(account.status().await.unwrap(), Status::default());
 
@@ -268,7 +268,7 @@ async fn signing_in_lasts_through_restarts_until_signing_out() {
 
 #[tokio::test]
 async fn no_internet_does_not_sign_anyone_out() {
-    let setup = Setup::new("ARCFORGE/Test offline").await;
+    let setup = Setup::new("Galideck/Test offline").await;
     setup
         .signed_in()
         .await
@@ -297,7 +297,7 @@ async fn no_internet_does_not_sign_anyone_out() {
 
 #[tokio::test]
 async fn a_sign_in_the_server_ended_is_over() {
-    let setup = Setup::new("ARCFORGE/Test ended").await;
+    let setup = Setup::new("Galideck/Test ended").await;
     let account = setup.signed_in().await;
     account.create_profile("me_1", "Me", true).await.unwrap();
 
@@ -327,7 +327,7 @@ async fn a_sign_in_the_server_ended_is_over() {
 
 #[tokio::test]
 async fn sign_ins_that_do_not_finish() {
-    let setup = Setup::new("ARCFORGE/Test unfinished").await;
+    let setup = Setup::new("Galideck/Test unfinished").await;
     let account = Arc::new(setup.start());
 
     let refused = account.sign_in(setup.browser("error=access_denied")).await;
@@ -356,7 +356,7 @@ async fn sign_ins_that_do_not_finish() {
 
 #[tokio::test]
 async fn a_profile_picture_is_small_and_leaves_nothing_behind() {
-    let setup = Setup::new("ARCFORGE/Test picture").await;
+    let setup = Setup::new("Galideck/Test picture").await;
     let account = setup.signed_in().await;
     account.create_profile("me_1", "Me", true).await.unwrap();
 

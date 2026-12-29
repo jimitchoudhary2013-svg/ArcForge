@@ -1,7 +1,7 @@
 //! Editing Sunshine's list without its API.
 //!
 //! The list lives in Program Files, so saving it needs administrator rights.
-//! ARCFORGE itself never runs as administrator: it starts a second copy of
+//! Galideck itself never runs as administrator: it starts a second copy of
 //! itself that does this one thing and closes.
 
 use super::Install;
@@ -20,7 +20,7 @@ pub const RESTART: &str = "--restart-sunshine";
 pub enum FileError {
     #[error("Sunshine's list of games at {0} could not be read: {1}")]
     Unreadable(String, String),
-    #[error("Sunshine's list of games is damaged, so ARCFORGE left it alone. Open Sunshine's page and check its Applications.")]
+    #[error("Sunshine's list of games is damaged, so Galideck left it alone. Open Sunshine's page and check its Applications.")]
     Damaged,
     #[error("Windows needs your permission to change Sunshine's list. Nothing was changed.")]
     Declined,

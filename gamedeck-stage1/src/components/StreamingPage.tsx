@@ -242,7 +242,7 @@ function Sunshine({
 }
 
 /**
- * Signing in lets ARCFORGE talk to Sunshine directly. It works without, but
+ * Signing in lets Galideck talk to Sunshine directly. It works without, but
  * then Windows asks for permission every time.
  */
 function SignIn({

@@ -183,7 +183,7 @@ function OtherStore({ item, onVisit }: { item: StoreItem; onVisit: () => void })
     <Actions
       note={
         starts
-          ? `Free in ${starts}. ${name} has no way for ARCFORGE to claim it for you.`
+          ? `Free in ${starts}. ${name} has no way for Galideck to claim it for you.`
           : `${left ? `${left} left. ` : ""}You claim and install it at ${name}. Once it's installed, it shows up in your library by itself.`
       }
     >

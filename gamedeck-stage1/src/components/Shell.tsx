@@ -109,7 +109,7 @@ export function TopStrip({ query, onQueryChange, canGoBack, onBack, onHome, acco
         <span className={`shout text-[17px] tracking-tight ${
             onArt ? "text-white [text-shadow:0_1px_10px_rgb(0_0_0/0.6)]" : "text-ink-1"
           }`}>
-          ARCFORGE
+          Galideck
         </span>
       </button>
       {canGoBack && (
@@ -173,7 +173,7 @@ export function TopStrip({ query, onQueryChange, canGoBack, onBack, onHome, acco
           <button
             type="button"
             onClick={onAccount}
-            aria-label={account.signedIn ? undefined : "Sign in to ARCFORGE"}
+            aria-label={account.signedIn ? undefined : "Sign in to Galideck"}
             className={`focusable-on-art h-10 whitespace-nowrap rounded-full px-5 text-sm font-semibold ${pill}`}
           >
             {!account.signedIn ? "Sign in" : account.offline ? "No connection" : "Finish profile"}
@@ -233,7 +233,7 @@ export function Dock({ place, onGo, downloading, waiting, streamingNeedsYou }: D
   ];
   return (
     <nav
-      aria-label="ARCFORGE"
+      aria-label="Galideck"
       className="fixed bottom-5 left-1/2 z-40 flex -translate-x-1/2 items-center gap-1 rounded-[1.6rem] bg-[rgb(22_13_42/0.93)] p-1.5 shadow-[0_18px_50px_-12px_rgb(0_0_0/0.75),inset_0_1px_0_rgb(255_255_255/0.1)] backdrop-blur-xl"
     >
       {items.map(({ kind, label, icon, extra }) => {
@@ -297,7 +297,7 @@ function Ring({ share }: { share: number }) {
 
 /**
  * Every big picture ends in the same arc instead of a straight edge, with a
- * thin line of light along it. It is what makes a page look like ARCFORGE. The
+ * thin line of light along it. It is what makes a page look like Galideck. The
  * section around it wears "arc-cut", which takes the shape from here.
  */
 export function Arc() {

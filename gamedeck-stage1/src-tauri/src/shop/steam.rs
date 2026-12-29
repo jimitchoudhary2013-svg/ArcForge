@@ -183,7 +183,7 @@ fn read_page(json: &Value, app_id: &str) -> Result<Page, String> {
         .any(|id| ADULTS_ONLY.contains(&id));
     if adults {
         return Err(
-            "Steam marks this one as adults only, so ARCFORGE doesn't show it.".to_string(),
+            "Steam marks this one as adults only, so Galideck doesn't show it.".to_string(),
         );
     }
     let price = &data["price_overview"];

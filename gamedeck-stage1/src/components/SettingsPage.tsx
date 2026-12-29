@@ -106,7 +106,7 @@ export function SettingsPage({
       <div className="mt-6">
         <Section
           title="Launchers"
-          intro="Games you install through these appear in your library by themselves. ARCFORGE only reads the lists they keep on this PC. It never signs in to them."
+          intro="Games you install through these appear in your library by themselves. Galideck only reads the lists they keep on this PC. It never signs in to them."
         >
           {problems.length > 0 && (
             <ul className="mb-4 space-y-2">
@@ -139,7 +139,7 @@ export function SettingsPage({
           {missing.length > 0 && (
             <p className="mt-3 max-w-prose text-xs leading-relaxed text-ink-2">
               {installed.length === 0 ? "None were found on this PC. " : "Not found on this PC: "}
-              {installed.length === 0 && "ARCFORGE knows "}
+              {installed.length === 0 && "Galideck knows "}
               {list(missing.map((launcher) => launcher.name))}.
             </p>
           )}
@@ -192,13 +192,13 @@ export function SettingsPage({
         <Section title="Library">
           <Switch
             label="Look for new games automatically"
-            hint="When ARCFORGE opens, when you come back to it, and now and then in the background. Never while you're playing."
+            hint="When Galideck opens, when you come back to it, and now and then in the background. Never while you're playing."
             checked={switches.find_games_automatically}
             onChange={flip("find_games_automatically")}
           />
           <Switch
             label="Download missing covers"
-            hint="ARCFORGE uses the artwork your launchers already have on this PC. For what's missing, it asks Steam's and Epic's own picture servers, which then see which game it's for."
+            hint="Galideck uses the artwork your launchers already have on this PC. For what's missing, it asks Steam's and Epic's own picture servers, which then see which game it's for."
             checked={switches.download_covers}
             onChange={flip("download_covers")}
           />
@@ -228,7 +228,7 @@ export function SettingsPage({
         <Section title="Discover">
           <Switch
             label="Show what the stores have"
-            hint="ARCFORGE asks Steam, Epic and GOG for their public lists, artwork and prices. They see your internet address, like any website does, but not who you are or what's in your library, except that a Steam game's page here asks Steam about that game."
+            hint="Galideck asks Steam, Epic and GOG for their public lists, artwork and prices. They see your internet address, like any website does, but not who you are or what's in your library, except that a Steam game's page here asks Steam about that game."
             checked={switches.discover_online}
             onChange={flip("discover_online")}
           />
@@ -237,7 +237,7 @@ export function SettingsPage({
         <Section title="Window">
           <Switch
             label="Start with Windows"
-            hint="ARCFORGE waits quietly in the notification area until you open it."
+            hint="Galideck waits quietly in the notification area until you open it."
             checked={withWindows}
             onChange={(on) =>
               void attempt(async () => setWithWindows(await api.startWithWindows(on)))
@@ -287,7 +287,7 @@ export function SettingsPage({
         </Section>
 
         <p className="border-t border-line pt-5 text-xs text-ink-3">
-          ARCFORGE {version}. Your library stays on this PC.
+          Galideck {version}. Your library stays on this PC.
         </p>
       </div>
     </div>

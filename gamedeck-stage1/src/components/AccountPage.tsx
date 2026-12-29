@@ -40,7 +40,7 @@ export function AccountPage({ account, games, onSignIn, onLeave }: AccountPagePr
     <div className="flex min-h-screen max-w-2xl flex-col justify-center px-9 pb-32">
       <h1 className="shout text-[clamp(2.8rem,6.5vw,5.5rem)] text-ink-1">No connection</h1>
       <p className="mt-6 max-w-prose text-[15px] leading-relaxed text-ink-2">
-        You're signed in, but ARCFORGE's server can't be reached. Your games work as always.
+        You're signed in, but Galideck's server can't be reached. Your games work as always.
       </p>
       <div className="mt-8">
         <button type="button" onClick={() => void account.refresh()} className={primaryButton}>
@@ -124,7 +124,7 @@ function SignIn({ account, games, onSignIn, onLeave }: AccountPageProps) {
           <h1 className="shout text-[clamp(2.6rem,min(6.4vw,10.5vh),6rem)] text-ink-1">Over to your browser</h1>
           <p className="mt-7 flex items-start gap-3 text-[15px] leading-relaxed text-ink-2" role="status">
             <SpinnerIcon className="mt-1 shrink-0 text-accent" />
-            Choose your Google account there. ARCFORGE goes on by itself as soon as you're done.
+            Choose your Google account there. Galideck goes on by itself as soon as you're done.
           </p>
           <div className="mt-9 flex flex-wrap gap-2.5">
             <button type="button" onClick={account.openPage} className={ghostButton}>
@@ -143,7 +143,7 @@ function SignIn({ account, games, onSignIn, onLeave }: AccountPageProps) {
     <Stage games={games}>
       <h1 className="shout text-[clamp(3rem,min(7.6vw,12.5vh),7.4rem)] text-ink-1">Put your name on it</h1>
       <p className="mt-7 max-w-md text-[15px] leading-relaxed text-ink-2">
-        Sign in to get your own ARCFORGE name and picture. Your games and playtime stay on this PC,
+        Sign in to get your own Galideck name and picture. Your games and playtime stay on this PC,
         with or without an account.
       </p>
       <Problem text={account.problem} />
@@ -163,7 +163,7 @@ function SignIn({ account, games, onSignIn, onLeave }: AccountPageProps) {
         </button>
       </div>
       <p className="mt-6 max-w-sm text-xs leading-relaxed text-ink-2">
-        This opens your browser. ARCFORGE never sees your Google password.
+        This opens your browser. Galideck never sees your Google password.
       </p>
     </Stage>
   );
@@ -330,13 +330,13 @@ function ProfilePage({
             {profile.displayName}
           </h1>
           <p className="mt-4 text-base text-ink-2">@{profile.username}</p>
-          <p className="mt-1 text-sm text-ink-2">On ARCFORGE since {monthOf(profile.since)}</p>
+          <p className="mt-1 text-sm text-ink-2">On Galideck since {monthOf(profile.since)}</p>
         </div>
       </div>
 
       {status.offline && (
         <p className="mt-8 text-sm text-ink-2" role="status">
-          There's no connection to ARCFORGE's server, so your profile can't be changed right now.
+          There's no connection to Galideck's server, so your profile can't be changed right now.
         </p>
       )}
       <Problem text={account.problem} />

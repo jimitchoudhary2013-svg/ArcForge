@@ -13,9 +13,9 @@ if (!process.env.GITHUB_ACTIONS) throw new Error("Only for GitHub Actions.");
 const [installer, pictures, older] = process.argv.slice(2);
 mkdirSync(pictures, { recursive: true });
 
-const NEW = join(process.env.LOCALAPPDATA, "ARCFORGE", "ARCFORGE.exe");
-/** What ARCFORGE was called until 0.2.0. */
-const OLD = join(process.env.LOCALAPPDATA, "GameDeck", "gamedeck.exe");
+const NEW = join(process.env.LOCALAPPDATA, "Galideck", "Galideck.exe");
+/** What Galideck was called until 0.4.0. */
+const OLD = join(process.env.LOCALAPPDATA, "ARCFORGE", "ARCFORGE.exe");
 let exe = NEW;
 const DATA = join(process.env.APPDATA, "dev.gamedeck.app");
 const PORT = 9333;
@@ -79,7 +79,7 @@ async function open(...args) {
     app = await Window.open(PORT);
   } catch (err) {
     desktop("not-opened");
-    console.log(powershell("Get-CimInstance Win32_Process -Filter \"Name like '%webview2%' or Name = 'gamedeck.exe' or Name = 'ARCFORGE.exe'\" | ForEach-Object { $_.CommandLine }"));
+    console.log(powershell("Get-CimInstance Win32_Process -Filter \"Name like '%webview2%' or Name = 'ARCFORGE.exe' or Name = 'Galideck.exe'\" | ForEach-Object { $_.CommandLine }"));
     console.log(` FAIL  ${err.message}`);
     process.exit(1);
   }
@@ -88,7 +88,7 @@ async function open(...args) {
 // Lets the test press buttons inside the window. As administrator, which is what
 // these machines run everything as, WebView2 only takes this from here.
 powershell(`New-Item -Force 'HKLM:\\Software\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArguments' | Out-Null
-  'gamedeck.exe', 'ARCFORGE.exe' | ForEach-Object {
+  'ARCFORGE.exe', 'Galideck.exe' | ForEach-Object {
     Set-ItemProperty 'HKLM:\\Software\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArguments' $_ '--remote-debugging-port=${PORT}' }`);
 
 // Edge would show its own welcome instead of the page.
@@ -103,7 +103,7 @@ appendFileSync(HOSTS, ["store.steampowered.com", "store-site-backend-static.ak.e
 
 async function quit() {
   app.command("quit_now").catch(() => {});
-  await until("the app to close", () => !running("gamedeck") && !running("ARCFORGE"), 20);
+  await until("the app to close", () => !running("ARCFORGE") && !running("Galideck"), 20);
   app.close();
   app = undefined;
 }
@@ -137,7 +137,7 @@ const offered = async () => JSON.parse((await sunshine("/api/apps")).body).apps;
 // ---------------------------------------------------------------- installing
 
 if (older) {
-  await step("GameDeck, from before the new name, with a game in it", async () => {
+  await step("ARCFORGE, from before the new name, with a game in it", async () => {
     install(older);
     exe = OLD;
     await open();
@@ -155,10 +155,10 @@ await step("Installing", async () => {
   install(installer);
   check("the app is there", existsSync(NEW));
   if (older) {
-    check("GameDeck is gone", !existsSync(OLD));
-    check("it is no longer in Windows' list of apps", powershell("(Test-Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\GameDeck')") === "False");
-    const moved = startsAtSignIn("ARCFORGE");
-    check("it still starts with Windows, under its new name", moved.includes("ARCFORGE.exe") && moved.includes("--hidden") && startsAtSignIn("GameDeck") === "", [moved, startsAtSignIn("GameDeck")]);
+    check("ARCFORGE is gone", !existsSync(OLD));
+    check("it is no longer in Windows' list of apps", powershell("(Test-Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\ARCFORGE')") === "False");
+    const moved = startsAtSignIn("Galideck");
+    check("it still starts with Windows, under its new name", moved.includes("Galideck.exe") && moved.includes("--hidden") && startsAtSignIn("ARCFORGE") === "", [moved, startsAtSignIn("ARCFORGE")]);
   }
   const version = powershell(`(Get-Item '${NEW}').VersionInfo.ProductVersion`);
   console.log(`       version ${version}, ${Math.round(statSync(installer).size / 1e5) / 10} MB installer`);
@@ -177,7 +177,7 @@ await step("The sign-in screen, once, by itself", async () => {
   await app.picture(join(pictures, "0a-sign-in.png"));
   await app.press("Continue with Google");
   await app.says("Over to your browser", 15);
-  const doors = () => powershell(`(Get-NetTCPConnection -State Listen -OwningProcess (Get-Process ARCFORGE).Id -ErrorAction SilentlyContinue).LocalAddress`).split(/\s+/).filter(Boolean);
+  const doors = () => powershell(`(Get-NetTCPConnection -State Listen -OwningProcess (Get-Process Galideck).Id -ErrorAction SilentlyContinue).LocalAddress`).split(/\s+/).filter(Boolean);
   const listening = doors();
   check("only this PC can reach the way back", listening.length > 0 && listening.every((one) => ["127.0.0.1", "::1"].includes(one)), listening);
   await until("a browser", () => running("msedge") || running("chrome") || running("firefox"), 30);
@@ -369,7 +369,7 @@ await step("Discover without the stores", async () => {
 await step("Starting with Windows", async () => {
   await app.press("Settings");
   // For everyone when the app runs as administrator, as it does here.
-  const entry = () => startsAtSignIn("ARCFORGE");
+  const entry = () => startsAtSignIn("Galideck");
   // Still on from the older version, which is worth seeing too.
   if (entry() === "") await app.press("Start with Windows");
   await until("the entry", () => entry().includes("--hidden"), 10);
@@ -543,12 +543,12 @@ await step("Starting hidden, the way Windows does it", async () => {
     powershell(`Add-Type -Namespace Test -Name User -MemberDefinition '
       [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string kind, string title);
       [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);'
-      [Test.User]::IsWindowVisible([Test.User]::FindWindow([NullString]::Value, "ARCFORGE"))`) === "True";
+      [Test.User]::IsWindowVisible([Test.User]::FindWindow([NullString]::Value, "Galideck"))`) === "True";
   check("no window is open", !isVisible());
   // A second start only brings the first one to the front.
   spawn(exe, [], { detached: true, stdio: "ignore" }).unref();
   await until("the window", isVisible, 15);
-  check("there is still one of it", powershell("@(Get-Process ARCFORGE).Count") === "1");
+  check("there is still one of it", powershell("@(Get-Process Galideck).Count") === "1");
   check("the library is unchanged", Boolean(await until("the games", () => find("Fathom"))));
 });
 

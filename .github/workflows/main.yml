@@ -77,7 +77,7 @@ jobs:
       - name: Upload installer
         uses: actions/upload-artifact@v4
         with:
-          name: ARCFORGE-windows-installer
+          name: Galideck-windows-installer
           path: gamedeck-stage1/src-tauri/target/release/bundle/nsis/*-setup.exe
           if-no-files-found: error
 
@@ -101,15 +101,15 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
-          name: ARCFORGE-windows-installer
+          name: Galideck-windows-installer
           path: gamedeck-stage1/new
 
-      # Whoever has GameDeck 0.2.0 has to end up with ARCFORGE and all their games.
-      - name: Get GameDeck 0.2.0 to update from
+      # Whoever has ARCFORGE 0.4.0 has to end up with Galideck and all their games.
+      - name: Get ARCFORGE 0.4.0 to update from
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh run download 52315806720 --name GameDeck-windows-installer --dir old
+        run: gh run download 52481646690 --name ARCFORGE-windows-installer --dir old
 
       - name: Install Sunshine
         continue-on-error: true

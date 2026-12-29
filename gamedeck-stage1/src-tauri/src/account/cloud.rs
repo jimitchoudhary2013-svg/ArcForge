@@ -1,4 +1,4 @@
-//! ARCFORGE's own server: accounts and profiles. Every rule about who may see
+//! Galideck's own server: accounts and profiles. Every rule about who may see
 //! or change what is enforced there, not here.
 
 use serde::{Deserialize, Serialize};
@@ -19,7 +19,7 @@ pub struct Cloud {
 
 #[derive(Debug, thiserror::Error, PartialEq)]
 pub enum CloudError {
-    #[error("ARCFORGE's server can't be reached. Check your internet connection and try again.")]
+    #[error("Galideck's server can't be reached. Check your internet connection and try again.")]
     Offline,
     /// This sign-in is over: ended elsewhere, expired, or the account is gone.
     #[error("Your sign-in has ended. Sign in again to go on.")]
@@ -30,7 +30,7 @@ pub enum CloudError {
     /// The server's own words, written for people.
     #[error("{0}")]
     Said(String),
-    #[error("ARCFORGE's server had a problem ({0}). Try again in a few minutes.")]
+    #[error("Galideck's server had a problem ({0}). Try again in a few minutes.")]
     Broken(u16),
 }
 
@@ -83,7 +83,7 @@ pub struct ProfileRow {
 impl Cloud {
     pub fn new() -> Self {
         #[cfg(debug_assertions)]
-        if let Ok(other) = std::env::var("ARCFORGE_SERVER") {
+        if let Ok(other) = std::env::var("GALIDECK_SERVER") {
             return Self::at(&other);
         }
         Self::at(ADDRESS)
@@ -96,7 +96,7 @@ impl Cloud {
                 // Only a stand-in on this PC, during tests, may be plain http.
                 .https_only(!address.starts_with("http://127.0.0.1:"))
                 .timeout(Duration::from_secs(20))
-                .user_agent(concat!("ARCFORGE/", env!("CARGO_PKG_VERSION")))
+                .user_agent(concat!("Galideck/", env!("CARGO_PKG_VERSION")))
                 .build()
                 .ok(),
         }
@@ -305,7 +305,7 @@ fn understand(status: u16, bytes: &[u8]) -> CloudError {
     if said["statusCode"].as_str() == Some("403") && said.to_string().contains("exp") {
         return CloudError::Stale;
     }
-    CloudError::Said(format!("ARCFORGE's server said no ({status}). Try again."))
+    CloudError::Said(format!("Galideck's server said no ({status}). Try again."))
 }
 
 #[cfg(test)]

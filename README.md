@@ -1,18 +1,18 @@
-# ARCFORGE
+# Galideck
 
-A game launcher for Windows 11 and 10. Your games from Steam, Epic and nine other launchers in one place, and what's trending and free in the stores next to them. This is an early version. Until 0.2.0 it was called GameDeck.
+A game launcher for Windows 11 and 10. Your games from Steam, Epic and nine other launchers in one place, and what's trending and free in the stores next to them. This is an early version. It used to be called ARCFORGE, and GameDeck before that.
 
-![ARCFORGE's home screen: the last played game across the whole window, with other recent games beside it](docs/arcforge.jpg)
+![Galideck's home screen: the last played game across the whole window, with other recent games beside it](docs/galideck.jpg)
 
 *The games in this picture are made up.*
 
 ## Download
 
-1. Sign in to GitHub, then **[download ARCFORGE 1.4.3](https://github.com/jimitchoudhary2013-svg/gamedeck/actions/runs/52481646690/artifacts/18128068431)**.
-2. Right-click the downloaded file, choose **Extract All**, and open **ARCFORGE_0.4.0_x64-setup.exe**.
+1. Sign in to GitHub, then **[download Galideck 1.4.3](https://github.com/jimitchoudhary2013-svg/gamedeck/actions/runs/52481646690/artifacts/18128068431)**.
+2. Right-click the downloaded file, choose **Extract All**, and open **Galideck_0.4.0_x64-setup.exe**.
 3. If Windows says it "protected your PC", click **More info**, then **Run anyway**. It appears because the app isn't signed yet.
 
-That's it. If you have GameDeck, this replaces it and keeps your games and playtime.
+That's it. If you have ARCFORGE or GameDeck, this replaces it and keeps your games, playtime and sign-in.
 
 ## What it does
 
@@ -20,14 +20,14 @@ That's it. If you have GameDeck, this replaces it and keeps your games and playt
 - **Shows what's out there.** Discover has Steam's top sellers, new games, sales, demos and genres, Epic's giveaways with their countdown, and what's free on GOG.
 - **Installs through the real stores.** For Steam games it asks Steam, then shows the progress Steam itself writes down. Epic and GOG open their own page. You need your own account and, for paid games, your own copy.
 - **Puts your games on your TV or phone.** If you have [Sunshine](https://github.com/LizardByte/Sunshine), open **Play on your TV** and turn on one switch. Your games then show up in [Moonlight](https://moonlight-stream.org) with their covers.
-- **Counts how long you really play**, even if you close ARCFORGE in the middle of a game.
+- **Counts how long you really play**, even if you close Galideck in the middle of a game.
 - **Looks after the shelf.** Favourites, tags, search, and your own covers: drop a picture on a game. Dark and light.
 - **Has a place for your name.** Sign in with Google to choose a username and picture. It is optional, and everything else works without it.
 
-ARCFORGE never signs in to your launchers, and your library stays on your PC. It asks the stores for their public lists and artwork. You can turn that off in Settings.
+Galideck never signs in to your launchers, and your library stays on your PC. It asks the stores for their public lists and artwork. You can turn that off in Settings.
 
 ## For developers
 
 The source code, build steps and design notes are in [gamedeck-stage1](gamedeck-stage1/README.md).
 
-ARCFORGE is not made or endorsed by any of the companies named here.
+Galideck is not made or endorsed by any of the companies named here.

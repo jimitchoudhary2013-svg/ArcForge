@@ -35,7 +35,7 @@ pub struct AppState {
     pub close_asked: AtomicBool,
     /// Quit on our own once nothing is running.
     pub quit_when_idle: AtomicBool,
-    /// Closing the window leaves ARCFORGE in the notification area.
+    /// Closing the window leaves Galideck in the notification area.
     pub close_to_tray: AtomicBool,
     pub app_data_dir: PathBuf,
     pub scan: ScanState,
