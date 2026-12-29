@@ -8,8 +8,8 @@ A game launcher for Windows 11 and 10. Your games from Steam, Epic and nine othe
 
 ## Download
 
-1. Sign in to GitHub, then **[download ARCFORGE 0.3.0](https://github.com/jimitchoudhary2013-svg/gamedeck/actions/runs/52330437109/artifacts/18065496204)**.
-2. Right-click the downloaded file, choose **Extract All**, and open **ARCFORGE_0.3.0_x64-setup.exe**.
+1. Sign in to GitHub, then **[download ARCFORGE 0.4.0](https://github.com/jimitchoudhary2013-svg/gamedeck/actions/runs/52481646690/artifacts/18128068431)**.
+2. Right-click the downloaded file, choose **Extract All**, and open **ARCFORGE_0.4.0_x64-setup.exe**.
 3. If Windows says it "protected your PC", click **More info**, then **Run anyway**. It appears because the app isn't signed yet.
 
 That's it. If you have GameDeck, this replaces it and keeps your games and playtime.
@@ -22,6 +22,7 @@ That's it. If you have GameDeck, this replaces it and keeps your games and playt
 - **Puts your games on your TV or phone.** If you have [Sunshine](https://github.com/LizardByte/Sunshine), open **Play on your TV** and turn on one switch. Your games then show up in [Moonlight](https://moonlight-stream.org) with their covers.
 - **Counts how long you really play**, even if you close ARCFORGE in the middle of a game.
 - **Looks after the shelf.** Favourites, tags, search, and your own covers: drop a picture on a game. Dark and light.
+- **Has a place for your name.** Sign in with Google to choose a username and picture. It is optional, and everything else works without it.
 
 ARCFORGE never signs in to your launchers, and your library stays on your PC. It asks the stores for their public lists and artwork. You can turn that off in Settings.
 
