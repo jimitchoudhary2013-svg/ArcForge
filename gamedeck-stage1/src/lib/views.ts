@@ -10,7 +10,8 @@ export type Place =
   | { kind: "store"; item: StoreItem }
   | { kind: "downloads" }
   | { kind: "streaming" }
-  | { kind: "settings" };
+  | { kind: "settings" }
+  | { kind: "account" };
 
 /** Which part of the library is shown. */
 export type View =

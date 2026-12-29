@@ -4,7 +4,9 @@ import logo from "../assets/icon.svg";
 import { css } from "../lib/colour";
 import type { Colour } from "../lib/colour";
 import { play, setSound, soundOn } from "../lib/sound";
+import type { AccountStatus } from "../lib/types";
 import type { Place } from "../lib/views";
+import { Avatar } from "./Avatar";
 import {
   BackIcon,
   CloseIcon,
@@ -55,13 +57,16 @@ interface TopStripProps {
   canGoBack: boolean;
   onBack: () => void;
   onHome: () => void;
+  /** Null until it is known. */
+  account: AccountStatus | null;
+  onAccount: () => void;
   /** Something is scrolled underneath. */
   over: boolean;
   /** There is a big picture right behind it, which is dark in both themes. */
   onArt: boolean;
 }
 
-export function TopStrip({ query, onQueryChange, canGoBack, onBack, onHome, over, onArt }: TopStripProps) {
+export function TopStrip({ query, onQueryChange, canGoBack, onBack, onHome, account, onAccount, over, onArt }: TopStripProps) {
   const search = useRef<HTMLInputElement>(null);
   const [sound, turnSound] = useState(soundOn);
 
@@ -153,6 +158,26 @@ export function TopStrip({ query, onQueryChange, canGoBack, onBack, onHome, over
       >
         <SoundIcon off={!sound} />
       </button>
+      {account &&
+        (account.profile ? (
+          <button
+            type="button"
+            onClick={onAccount}
+            aria-label={`Your profile, ${account.profile.displayName}`}
+            title={account.offline ? "Your profile (no connection)" : "Your profile"}
+            className={`focusable rounded-full transition-[filter] hover:brightness-110 ${account.offline ? "opacity-60" : ""}`}
+          >
+            <Avatar profile={account.profile} className="h-10 w-10" />
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={onAccount}
+            className={`focusable-on-art h-10 whitespace-nowrap rounded-full px-5 text-sm font-semibold ${pill}`}
+          >
+            {!account.signedIn ? "Sign in" : account.offline ? "No connection" : "Finish profile"}
+          </button>
+        ))}
     </header>
   );
 }

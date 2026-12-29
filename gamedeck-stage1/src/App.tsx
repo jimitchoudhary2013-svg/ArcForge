@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
+import { AccountPage } from "./components/AccountPage";
 import { AddGameDialog } from "./components/AddGameDialog";
 import { ClosingDialog } from "./components/ClosingDialog";
 import { primaryButton } from "./components/Dialog";
@@ -18,10 +19,12 @@ import { StorePage } from "./components/StorePage";
 import { StreamingPage } from "./components/StreamingPage";
 import { Toast } from "./components/Toast";
 import { Welcome } from "./components/Welcome";
+import { useAccount } from "./hooks/useAccount";
 import { useDownloads } from "./hooks/useDownloads";
 import { useDroppedCovers } from "./hooks/useDroppedCovers";
 import { useLibrary } from "./hooks/useLibrary";
 import { useStreaming } from "./hooks/useStreaming";
+import { rememberAsked, wasAsked } from "./lib/account";
 import { api } from "./lib/api";
 import type { Colour } from "./lib/colour";
 import { matchScore } from "./lib/search";
@@ -42,6 +45,7 @@ interface Visit {
 export default function App() {
   const library = useLibrary();
   const streaming = useStreaming(library.showError);
+  const account = useAccount(library.showError);
   const [history, setHistory] = useState<Visit[]>([{ place: { kind: "home" }, height: 0 }]);
   const [view, setView] = useState<View>({ kind: "library" });
   const [query, setQuery] = useState("");
@@ -109,6 +113,37 @@ export default function App() {
     }
     setHistory((now) => (now.length > 1 ? now.slice(0, -1) : now));
   }, [query]);
+
+  // Offered once, by itself. After that only when asked for.
+  const signedOut = account.status !== null && !account.status.signedIn;
+  useEffect(() => {
+    if (!signedOut || wasAsked()) return;
+    rememberAsked();
+    go({ kind: "account" });
+  }, [signedOut, go]);
+
+  const { signIn, forgive } = account;
+  const startSignIn = async () => {
+    const status = await signIn();
+    if (!status) return;
+    rememberAsked();
+    if (!status.profile) go({ kind: "account" });
+    else {
+      setHistory([{ place: { kind: "home" }, height: 0 }]);
+      showNotice(`Welcome back, ${status.profile.displayName}.`);
+    }
+  };
+
+  // What went wrong last time is old news on the next visit.
+  const onAccountPage = place.kind === "account";
+  useEffect(() => {
+    if (!onAccountPage) forgive();
+  }, [onAccountPage, forgive]);
+  /** Signing in has the window to itself. */
+  const alone =
+    onAccountPage &&
+    !searching &&
+    (!account.status?.signedIn || (!account.status.profile && !account.status.offline));
 
   useEffect(() => {
     if (place.kind === "streaming") void streaming.refresh();
@@ -248,18 +283,25 @@ export default function App() {
   return (
     <div className="relative h-full bg-surface-0 text-ink-1">
       <Ambient colour={colour} still={!nothingRunning} />
-      <TopStrip
-        query={query}
-        onQueryChange={setQuery}
-        canGoBack={history.length > 1 && !searching}
-        onBack={() => {
-          play("tap");
-          back();
-        }}
-        onHome={() => go({ kind: "home" })}
-        over={over}
-        onArt={onArt && !over}
-      />
+      {!alone && (
+        <TopStrip
+          query={query}
+          onQueryChange={setQuery}
+          canGoBack={history.length > 1 && !searching}
+          onBack={() => {
+            play("tap");
+            back();
+          }}
+          onHome={() => go({ kind: "home" })}
+          account={account.status}
+          onAccount={() => {
+            play("tap");
+            go({ kind: "account" });
+          }}
+          over={over}
+          onArt={onArt && !over}
+        />
+      )}
 
       <main
         ref={page}
@@ -295,6 +337,13 @@ export default function App() {
               onOpenOwn={openGame}
               onDiscover={() => go({ kind: "discover" })}
               onGetSteam={getSteam}
+            />
+          ) : place.kind === "account" ? (
+            <AccountPage
+              account={account}
+              games={games}
+              onSignIn={() => void startSignIn()}
+              onLeave={() => go({ kind: "home" })}
             />
           ) : place.kind === "streaming" ? (
             <Plain>
@@ -382,15 +431,17 @@ export default function App() {
         </div>
       </main>
 
-      <Dock
-        place={place}
-        onGo={go}
-        downloading={active ? (active.total > 0 ? active.done / active.total : 0) : null}
-        waiting={waiting}
-        streamingNeedsYou={Boolean(
-          sunshine && (sunshine.problem || sunshine.waiting > 0 || sunshine.needsRestart),
-        )}
-      />
+      {!alone && (
+        <Dock
+          place={place}
+          onGo={go}
+          downloading={active ? (active.total > 0 ? active.done / active.total : 0) : null}
+          waiting={waiting}
+          streamingNeedsYou={Boolean(
+            sunshine && (sunshine.problem || sunshine.waiting > 0 || sunshine.needsRestart),
+          )}
+        />
+      )}
 
       <div className="pointer-events-none fixed bottom-24 right-6 z-[60] flex flex-col items-end gap-2">
         {library.error && (

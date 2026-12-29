@@ -1,3 +1,4 @@
+use crate::account::AccountError;
 use crate::launcher::LaunchError;
 use crate::sunshine::{api::ApiError, file::FileError};
 use serde::ser::SerializeStruct;
@@ -41,6 +42,9 @@ pub enum AppError {
     #[error(transparent)]
     SunshineFile(#[from] FileError),
 
+    #[error(transparent)]
+    Account(#[from] AccountError),
+
     /// A launcher's game that is not on this PC any more.
     #[error(
         "{title} isn't installed. Install it again in {launcher} and it will be ready here too."
@@ -80,6 +84,9 @@ impl AppError {
             AppError::Launch(LaunchError::AccessDenied(_)) => "permission_denied",
             AppError::Launch(_) => "launch",
             AppError::SunshineApi(_) | AppError::SunshineFile(_) => "sunshine",
+            AppError::Account(AccountError::Cancelled) => "sign_in_cancelled",
+            AppError::Account(err) if err.is_signed_out() => "signed_out",
+            AppError::Account(_) => "account",
             AppError::NotInstalled { .. } => "not_installed",
             AppError::NoSteam => "no_steam",
             AppError::DiscoverOff => "discover_off",

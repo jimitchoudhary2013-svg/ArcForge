@@ -136,11 +136,13 @@ optional Windows feature, which Windows 11 ships disabled — add `"msi"` to
 %APPDATA%\dev.gamedeck.app\
   library.db           SQLite database (WAL mode)
   covers\ heroes\ icons\   ARCFORGE's own copies of the artwork
+  profile.json         your public profile as last seen, for when you're offline
   sunshine\            covers in the form Sunshine wants
   sunshine-backups\    Sunshine's list as it was before each change (last 20)
 ```
 
-The Sunshine sign-in is in Windows Credential Manager, as `GameDeck/Sunshine`.
+Sign-ins are in Windows Credential Manager: Sunshine's as `GameDeck/Sunshine`, and
+your ARCFORGE account's as `ARCFORGE/Account`.
 Deleting `library.db` starts a fresh library; the games themselves are never
 touched.
 
@@ -165,6 +167,7 @@ src-tauri/
     finder.rs            folders of games without a launcher
     art/                 covers, banners and icons
     launcher/            starting games and following them until they close
+    account/             signing in with Google, staying signed in, the profile
     streaming.rs         keeping Sunshine in step with the library
     sunshine/            its API, its list file, and what has to change
     queries/             every SQL statement
@@ -204,6 +207,23 @@ saved every 30 seconds, so a crash or power cut costs at most half a minute.
 
 Quitting ARCFORGE never closes your game. If you close the window mid-game, it
 offers to keep counting in the background and close itself when you stop playing.
+
+### Your account
+
+An account is optional; the library never needs one. **Continue with Google**
+opens the browser (OAuth with PKCE) and waits for it at a random address on
+`localhost` that only exists during the sign-in. The server is a Supabase
+project, and its own rules decide who may see or change what. The key in
+`account/cloud.rs` is Supabase's publishable one: it is meant to be public.
+
+Only the refresh token is saved, in Windows Credential Manager. It works once, so
+every renewal saves the next one. The access token stays in memory, and neither is
+ever sent to the window. Without the internet you stay signed in; if the server
+ended the sign-in, ARCFORGE forgets it and asks again.
+
+Supabase accepts any `http://localhost` address because its **Site URL** is
+`http://localhost:3000`. If that ever changes, add `http://localhost:*/*` to its
+**Redirect URLs**, or signing in stops working.
 
 ### Sunshine
 

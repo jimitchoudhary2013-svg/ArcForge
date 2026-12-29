@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import type {
+  AccountStatus,
   Downloads,
   GameUpdate,
   GameView,
@@ -131,6 +132,33 @@ export const api = {
 
   steamAction: (gameId: number, action: "store" | "check" | "uninstall") =>
     invoke<void>("steam_action", { gameId, action }),
+
+  // Account
+
+  accountStatus: () => invoke<AccountStatus>("account_status"),
+
+  /** Opens Google in the browser. Resolves once the person is back from there. */
+  signIn: () => invoke<AccountStatus>("sign_in"),
+
+  openSignInPage: () => invoke<void>("open_sign_in_page"),
+
+  cancelSignIn: () => invoke<void>("cancel_sign_in"),
+
+  signOut: (everywhere: boolean) => invoke<AccountStatus>("sign_out", { everywhere }),
+
+  createProfile: (username: string, displayName: string, oldEnough: boolean) =>
+    invoke<AccountStatus>("create_profile", { username, displayName, oldEnough }),
+
+  renameProfile: (displayName: string) =>
+    invoke<AccountStatus>("rename_profile", { displayName }),
+
+  /** A picture file on this PC. */
+  setProfilePicture: (picture: string) =>
+    invoke<AccountStatus>("set_profile_picture", { picture }),
+
+  useGooglePicture: () => invoke<AccountStatus>("use_google_picture"),
+
+  removeProfilePicture: () => invoke<AccountStatus>("remove_profile_picture"),
 
   // Streaming
 

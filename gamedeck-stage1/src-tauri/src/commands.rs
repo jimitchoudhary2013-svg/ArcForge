@@ -1,6 +1,7 @@
 //! Every entry point the frontend can call. These are the only way the UI
 //! reaches the filesystem, the database or any process.
 
+use crate::account;
 use crate::art;
 use crate::downloads::{self, Request};
 use crate::error::{AppError, AppResult};
@@ -13,6 +14,7 @@ use crate::shop;
 use crate::state::{AppState, RunningEntry};
 use crate::stores::{steam, StartWith, Store};
 use crate::streaming;
+use crate::tray;
 use crate::util::{now_unix, split_args};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -389,6 +391,91 @@ pub async fn steam_action(
         _ => return Err(AppError::user("ARCFORGE doesn't know that action.")),
     };
     ask_steam(format!("steam://{verb}/{app_id}")).await
+}
+
+// ------------------------------------------------------------- account
+
+#[tauri::command]
+pub async fn account_status(state: State<'_, AppState>) -> AppResult<account::Status> {
+    Ok(state.account.status().await?)
+}
+
+/// Opens Google in the browser, and answers once the person is back from there.
+#[tauri::command]
+pub async fn sign_in(app: AppHandle, state: State<'_, AppState>) -> AppResult<account::Status> {
+    let result = state.account.sign_in(open_web_page).await;
+    // Nobody is looking at the browser any more, whichever way it went.
+    if !matches!(result, Err(account::AccountError::Cancelled)) {
+        tray::show_window(&app);
+    }
+    Ok(result?)
+}
+
+async fn open_web_page(page: String) -> Result<(), String> {
+    match blocking(move || launcher::open(&page, "")).await {
+        Ok(Ok(())) => Ok(()),
+        _ => Err(
+            "Your browser didn't open. Choose a default browser in Windows, then try again.".into(),
+        ),
+    }
+}
+
+/// For when the browser tab was closed by accident.
+#[tauri::command]
+pub async fn open_sign_in_page(state: State<'_, AppState>) -> AppResult<()> {
+    match state.account.page() {
+        Some(page) => open_web_page(page).await.map_err(AppError::User),
+        None => Ok(()),
+    }
+}
+
+#[tauri::command]
+pub fn cancel_sign_in(state: State<'_, AppState>) {
+    state.account.cancel();
+}
+
+#[tauri::command]
+pub async fn sign_out(state: State<'_, AppState>, everywhere: bool) -> AppResult<account::Status> {
+    Ok(state.account.sign_out(everywhere).await?)
+}
+
+#[tauri::command]
+pub async fn create_profile(
+    state: State<'_, AppState>,
+    username: String,
+    display_name: String,
+    old_enough: bool,
+) -> AppResult<account::Status> {
+    Ok(state
+        .account
+        .create_profile(&username, &display_name, old_enough)
+        .await?)
+}
+
+#[tauri::command]
+pub async fn rename_profile(
+    state: State<'_, AppState>,
+    display_name: String,
+) -> AppResult<account::Status> {
+    Ok(state.account.rename(&display_name).await?)
+}
+
+#[tauri::command]
+pub async fn set_profile_picture(
+    state: State<'_, AppState>,
+    picture: PathBuf,
+) -> AppResult<account::Status> {
+    Ok(state.account.set_picture(picture).await?)
+}
+
+#[tauri::command]
+pub async fn use_google_picture(state: State<'_, AppState>) -> AppResult<account::Status> {
+    Ok(state.account.use_google_picture().await?)
+}
+
+#[tauri::command]
+pub async fn remove_profile_picture(state: State<'_, AppState>) -> AppResult<account::Status> {
+    Ok(state.account.remove_picture().await?)
 }
 
 // ------------------------------------------------------------- streaming

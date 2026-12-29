@@ -162,6 +162,36 @@ await step("Installing", async () => {
   await app.picture(join(pictures, "0-first.png"));
 });
 
+// ----------------------------------------------------------------- signing in
+
+// Nobody signs in to Google here, so this goes as far as Google's own page. The
+// rest is in src/account/tests.rs, which also runs on Windows, with the real
+// Credential Manager.
+await step("The sign-in screen, once, by itself", async () => {
+  await app.says("Put your name on it", 30);
+  await sleep(1500);
+  await app.picture(join(pictures, "0a-sign-in.png"));
+  await app.press("Continue with Google");
+  await app.says("Over to your browser", 15);
+  const doors = () => powershell(`(Get-NetTCPConnection -State Listen -OwningProcess (Get-Process ARCFORGE).Id -ErrorAction SilentlyContinue).LocalAddress`).split(/\s+/).filter(Boolean);
+  const listening = doors();
+  check("only this PC can reach the way back", listening.length > 0 && listening.every((one) => ["127.0.0.1", "::1"].includes(one)), listening);
+  await until("a browser", () => running("msedge") || running("chrome") || running("firefox"), 30);
+  await sleep(9000);
+  desktop("0b-browser");
+  await app.press("Cancel");
+  await app.says("Put your name on it", 10);
+  await until("the way back to be closed", () => doors().length === 0, 10);
+  check("nothing went wrong on screen", !/said no|didn't work|can't be reached/.test(await app.text()), await app.text());
+  powershell("Stop-Process -Name msedge, chrome, firefox -Force -ErrorAction SilentlyContinue");
+  await app.press("Not now");
+  await quit();
+  await open();
+  await sleep(4000);
+  const text = await app.text();
+  check("it doesn't ask a second time", !text.includes("Put your name on it") && text.includes("Sign in"), text);
+});
+
 // ------------------------------------------------------------- finding games
 
 /** What make-games.ps1 put there, and whose it is. */

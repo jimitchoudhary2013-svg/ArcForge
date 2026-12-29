@@ -5,6 +5,7 @@ import { formatPlayed } from "../src/lib/format.ts";
 import { contrast, mainColour, tint } from "../src/lib/colour.ts";
 import type { Colour } from "../src/lib/colour.ts";
 import { matchScore } from "../src/lib/search.ts";
+import { usernameProblem } from "../src/lib/account.ts";
 import type { GameView } from "../src/lib/types.ts";
 import { compare, formatPrice, gigabytes, hasStarted, isOver, until } from "../src/lib/store.ts";
 import type { StoreItem } from "../src/lib/types.ts";
@@ -194,4 +195,13 @@ test("home only suggests games that are really here", () => {
   ] as unknown as GameView[];
   assert.deepEqual(neverPlayed(all).map((game) => game.id), [1]);
   assert.deepEqual(missed(all, now).map((game) => game.id), [5, 4]);
+});
+
+test("usernames follow the server's rules", () => {
+  assert.equal(usernameProblem("jim_01"), null);
+  assert.equal(usernameProblem("Jim"), null);
+  assert.match(usernameProblem("ab") ?? "", /at least 3/);
+  assert.match(usernameProblem("a".repeat(21)) ?? "", /20/);
+  assert.match(usernameProblem("jim choudhary") ?? "", /letters/);
+  assert.match(usernameProblem("jürgen") ?? "", /letters/);
 });

@@ -7,7 +7,7 @@ use crate::library::blocking;
 use crate::models::GameView;
 use crate::pc::Pc;
 use crate::queries::{self, imports::path_key, streaming as choices};
-use crate::secrets::{self, SignIn};
+use crate::secrets::{Drawer, SignIn};
 use crate::state::AppState;
 use crate::stores::{StartWith, Store};
 use crate::sunshine::api::{self, Api, ApiError};
@@ -93,7 +93,7 @@ pub async fn status(state: &AppState) -> AppResult<Status> {
         sunshine: Some(SunshineStatus {
             running,
             web_page: install.web_page(),
-            signed_in_as: secrets::load().map(|saved| saved.username),
+            signed_in_as: Drawer::SUNSHINE.load().map(|saved| saved.username),
             problem: note.problem,
             automatic: choices::choice(&state.pool).await?.automatic,
             listed: choices::linked_games(&state.pool).await?.len(),
@@ -251,7 +251,7 @@ async fn change_list(
 ) -> AppResult<()> {
     let wanted: Vec<Wanted> = games.iter().map(|(_, wanted)| wanted.clone()).collect();
 
-    if let Some(saved) = secrets::load() {
+    if let Some(saved) = Drawer::SUNSHINE.load() {
         let trusted = queries::get_setting(&state.pool, choices::CERTIFICATE).await?;
         let connected = Api::sign_in(
             install.web_port(),
@@ -387,18 +387,21 @@ pub async fn sign_in(state: &AppState, username: &str, password: &str) -> AppRes
     }
     let install = required().await?;
     let api = Api::sign_in(install.web_port(), username.trim(), password, None).await?;
-    secrets::save(&SignIn {
-        username: username.trim().to_string(),
-        password: password.to_string(),
-    })
-    .map_err(|err| AppError::user(format!("Windows could not store the sign-in safely: {err}")))?;
+    Drawer::SUNSHINE
+        .save(&SignIn {
+            username: username.trim().to_string(),
+            password: password.to_string(),
+        })
+        .map_err(|err| {
+            AppError::user(format!("Windows could not store the sign-in safely: {err}"))
+        })?;
     queries::set_setting(&state.pool, choices::CERTIFICATE, api.certificate()).await?;
     note(state).problem = None;
     update_quietly(state).await
 }
 
 pub async fn sign_out(state: &AppState) -> AppResult<()> {
-    secrets::forget();
+    Drawer::SUNSHINE.forget();
     note(state).problem = None;
     queries::set_setting(&state.pool, choices::CERTIFICATE, "").await
 }
@@ -427,7 +430,7 @@ async fn wait_for(install: &Install, running: bool, patience: Duration) -> AppRe
 pub async fn restart(state: &AppState) -> AppResult<()> {
     let install = required().await?;
     let mut done = false;
-    if let Some(saved) = secrets::load() {
+    if let Some(saved) = Drawer::SUNSHINE.load() {
         let trusted = queries::get_setting(&state.pool, choices::CERTIFICATE).await?;
         let port = install.web_port();
         if let Ok(api) =

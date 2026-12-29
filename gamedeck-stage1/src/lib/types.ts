@@ -254,6 +254,26 @@ export interface Downloads {
   downloads: Download[];
 }
 
+/** The person's own account. Tokens never come along. */
+export interface AccountStatus {
+  signedIn: boolean;
+  /** Signed in, but the server can't be reached to check. */
+  offline: boolean;
+  /** There was a sign-in, and the server ended it. */
+  ended: boolean;
+  email: string | null;
+  suggestedName: string | null;
+  hasGooglePicture: boolean;
+  profile: Profile | null;
+}
+
+export interface Profile {
+  username: string;
+  displayName: string;
+  picture: string | null;
+  since: string;
+}
+
 /** Shape every rejected command carries. */
 export interface BackendError {
   kind:
@@ -270,7 +290,10 @@ export interface BackendError {
     | "unknown_game"
     | "no_steam"
     | "discover_off"
-    | "already_running";
+    | "already_running"
+    | "account"
+    | "signed_out"
+    | "sign_in_cancelled";
   message: string;
 }
 

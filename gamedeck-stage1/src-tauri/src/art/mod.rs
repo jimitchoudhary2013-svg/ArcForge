@@ -107,6 +107,21 @@ fn decode(bytes: &[u8]) -> Result<DynamicImage, String> {
     reader.decode().map_err(|_| unreadable.to_string())
 }
 
+/// The middle of a picture as a small square JPEG, for a profile.
+pub fn square(bytes: &[u8], size: u32) -> Result<Vec<u8>, String> {
+    let picture = decode(bytes)?;
+    let small = size.min(picture.width()).min(picture.height()).max(1);
+    let mut jpeg = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 88)
+        .encode_image(&flatten(&picture.resize_to_fill(
+            small,
+            small,
+            FilterType::Lanczos3,
+        )))
+        .map_err(|err| format!("That picture could not be saved: {err}"))?;
+    Ok(jpeg)
+}
+
 /// JPEG has no transparency, so see-through parts go on a dark background.
 fn flatten(picture: &DynamicImage) -> RgbImage {
     if !picture.color().has_alpha() {

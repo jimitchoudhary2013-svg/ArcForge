@@ -1,3 +1,4 @@
+mod account;
 mod art;
 mod commands;
 mod db;
@@ -169,6 +170,16 @@ pub fn run() {
             commands::forget_download,
             commands::open_steam_downloads,
             commands::steam_action,
+            commands::account_status,
+            commands::sign_in,
+            commands::open_sign_in_page,
+            commands::cancel_sign_in,
+            commands::sign_out,
+            commands::create_profile,
+            commands::rename_profile,
+            commands::set_profile_picture,
+            commands::use_google_picture,
+            commands::remove_profile_picture,
         ])
         .build(tauri::generate_context!())
         .expect("ARCFORGE failed to start")

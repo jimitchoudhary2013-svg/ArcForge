@@ -46,6 +46,7 @@ pub struct AppState {
     pub shop: crate::shop::Shop,
     /// Held while the list of asked-for installs is being changed.
     pub installs: Mutex<()>,
+    pub account: crate::account::Account,
 }
 
 /// The search for games that runs in the background.
@@ -67,6 +68,7 @@ impl AppState {
         Self {
             shop: crate::shop::Shop::new(&app_data_dir),
             installs: Mutex::new(()),
+            account: crate::account::Account::new(&app_data_dir),
             pool,
             running: Mutex::new(HashMap::new()),
             launching: std::sync::Mutex::new(HashSet::new()),
