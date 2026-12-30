@@ -9,6 +9,7 @@ export type Place =
   | { kind: "browse"; title: string; ask: StoreAsk }
   | { kind: "store"; item: StoreItem }
   | { kind: "downloads" }
+  | { kind: "clips" }
   | { kind: "streaming" }
   | { kind: "settings" }
   | { kind: "account" };

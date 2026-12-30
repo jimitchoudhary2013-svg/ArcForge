@@ -9,6 +9,7 @@ import type { Place } from "../lib/views";
 import { Avatar } from "./Avatar";
 import {
   BackIcon,
+  ClipIcon,
   CloseIcon,
   CompassIcon,
   DownloadIcon,
@@ -212,6 +213,7 @@ export function Dock({ place, onGo, downloading, waiting, streamingNeedsYou }: D
     { kind: "home", label: "Home", icon: <HomeIcon /> },
     { kind: "library", label: "Library", icon: <ShelfIcon /> },
     { kind: "discover", label: "Discover", icon: <CompassIcon /> },
+    { kind: "clips", label: "Clips", icon: <ClipIcon /> },
     {
       kind: "downloads",
       label: "Downloads",

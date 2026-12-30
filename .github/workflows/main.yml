@@ -36,6 +36,10 @@ jobs:
         with:
           workspaces: "gamedeck-stage1/src-tauri -> target"
 
+      # Reads back the clips the tests record.
+      - name: Get FFmpeg
+        run: choco install ffmpeg -y --no-progress
+
       - name: Screens
         run: npm test
 
@@ -132,6 +136,10 @@ jobs:
           C:\steamcmd\steamcmd.exe +login anonymous +app_update 1007 +quit
           Get-ChildItem C:\steamcmd\steamapps
           exit 0
+
+      # Reads back the clips the app records.
+      - name: Get FFmpeg
+        run: choco install ffmpeg -y --no-progress
 
       - name: Make up some games
         run: |

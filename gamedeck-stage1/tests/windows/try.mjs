@@ -541,6 +541,91 @@ await step("Steam is uninstalled", async () => {
 
 // -------------------------------------------------------------------- closing
 
+// ---------------------------------------------------------------------- clips
+
+const CLIPS = join(process.env.USERPROFILE, "Videos", "Galideck");
+const clipFiles = () => (existsSync(CLIPS) ? readdirSync(CLIPS).filter((f) => f.endsWith(".mp4")) : []);
+/** Alt+F10, pressed the way a keyboard does it, to whatever window is in front. */
+const saveKey = () =>
+  powershell(`Add-Type -Namespace Test -Name Keys -MemberDefinition '[DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, System.UIntPtr extra);'
+    [Test.Keys]::keybd_event(0x12, 0, 0, [UIntPtr]::Zero); [Test.Keys]::keybd_event(0x79, 0, 0, [UIntPtr]::Zero)
+    Start-Sleep -Milliseconds 80
+    [Test.Keys]::keybd_event(0x79, 0, 2, [UIntPtr]::Zero); [Test.Keys]::keybd_event(0x12, 0, 2, [UIntPtr]::Zero)`);
+const ffmpeg = (program, ...args) => execFileSync(program, args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1 << 26 });
+
+await step("Recording a clip of a game", async () => {
+  await app.press("Library");
+  await app.press("Add a game");
+  await app.type("Game file", "C:\\By Hand\\Colour Wheel\\ColourWheel.exe");
+  await app.press("Add to library");
+  const { title } = await until("the game in the library", async () => (await library()).find((g) => /colour ?wheel/i.test(g.title)), 10);
+  await app.press("Clips");
+  await app.says("Turn on Clips", 15);
+  await app.picture(join(pictures, "10-clips-off.png"));
+  const off = await app.command("clips_overview");
+  check("nothing is recorded until it is turned on", off.settings.on === false && off.status.state === "off", off.status);
+  await app.press("Turn on Clips");
+  await app.says("Start a game from Galideck", 10);
+  // Short and small, because this machine has no graphics card.
+  await app.command("clips_change_settings", { settings: { ...off.settings, on: true, seconds: 15, height: 720, fps: 30 } });
+  await app.press("Library");
+  await app.press(`Play ${title}`);
+  await until("the game", () => running("ColourWheel"), 20);
+  await app.press("Clips");
+  await app.says("Ready: press Alt+F10", 40);
+  const status = (await app.command("clips_overview")).status;
+  console.log(`       ${JSON.stringify(status)}`);
+  await sleep(22000);
+  await app.picture(join(pictures, "11-clips-recording.png"));
+  desktop("11b-game");
+  saveKey();
+  await until("the clip", () => clipFiles().length === 1, 20);
+  await app.says("Clip saved", 10);
+  const [name] = clipFiles();
+  const file = join(CLIPS, name);
+  console.log(`       ${name}, ${Math.round(statSync(file).size / 1e5) / 10} MB`);
+  const probe = JSON.parse(ffmpeg("ffprobe", "-v", "error", "-show_streams", "-show_format", "-of", "json", file));
+  const video = probe.streams.find((s) => s.codec_name === "h264");
+  const length = Number(probe.format.duration);
+  check("it is H.264 at 720p or the window's own size", video && video.height <= 720 && video.width <= 1280, probe.streams);
+  check("it holds about the last 15 seconds", length >= 13 && length <= 17, length);
+  const audio = probe.streams.some((s) => s.codec_name === "aac");
+  if (status.sound) check("it has the game's sound", audio, probe.streams);
+  else console.log(`       this machine has no speakers, so sound was not tried: ${status.soundProblem}`);
+  ffmpeg("ffmpeg", "-v", "error", "-i", file, "-f", "null", "-");
+  const frames = ffmpeg("ffmpeg", "-v", "error", "-i", file, "-an", "-f", "framemd5", "-")
+    .split("\n").filter((line) => line && !line.startsWith("#")).map((line) => line.split(",").pop().trim());
+  console.log(`       ${frames.length} frames, ${new Set(frames).size} different`);
+  check("the picture moves", new Set(frames).size > length * 8, new Set(frames).size);
+  ffmpeg("ffmpeg", "-v", "error", "-y", "-ss", "5", "-i", file, "-frames:v", "1", join(pictures, "12-from-the-clip.png"));
+});
+
+await step("Watching, renaming and deleting it", async () => {
+  await until("the video to load", () => app.run(`[...document.querySelectorAll("main video")].some((v) => v.videoWidth > 0)`), 20);
+  await app.picture(join(pictures, "13-clips-list.png"));
+  const [clip] = (await app.command("clips_overview")).clips;
+  await app.press(`Play ${clip.name}`);
+  await until("it to play", () => app.run(`document.querySelector('[role="dialog"] video')?.currentTime > 0.5`), 20);
+  await app.picture(join(pictures, "14-clip-playing.png"));
+  await app.press("Rename");
+  await app.type("Name of the clip", "First clip");
+  await app.press("Save name");
+  await until("the new name", () => clipFiles().includes("First clip.mp4"), 10);
+  await app.press("Delete");
+  await app.says("Move this clip to the Recycle Bin?");
+  await app.press("Delete");
+  await until("the file to go", () => clipFiles().length === 0, 10);
+  check("it is off the list", (await app.command("clips_overview")).clips.length === 0);
+  powershell("Stop-Process -Name ColourWheel");
+  // Not only the window: Galideck has to have seen that the game is over.
+  await app.says("Clips are on. Start a game from Galideck", 60);
+  saveKey();
+  await sleep(3000);
+  check("the key does nothing without a game", clipFiles().length === 0, clipFiles());
+  const now = (await app.command("clips_overview")).settings;
+  await app.command("clips_change_settings", { settings: { ...now, on: false } });
+});
+
 await step("Starting hidden, the way Windows does it", async () => {
   await quit();
   await open("--hidden");

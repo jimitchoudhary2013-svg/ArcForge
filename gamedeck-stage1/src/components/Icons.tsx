@@ -220,6 +220,13 @@ export const CompassIcon = (p: IconProps) => (
 
 export const DownloadIcon = AwayIcon;
 
+export const ClipIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <rect x="3" y="9" width="18" height="11" rx="2" />
+    <path d="M3.3 9 20 4.6M8 7.8 6.6 4.9M13.5 6.3 12 3.6" />
+  </Svg>
+);
+
 export const SoundIcon = ({ off, ...p }: IconProps & { off?: boolean }) => (
   <Svg {...p}>
     <path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" fill="currentColor" />

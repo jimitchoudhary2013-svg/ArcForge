@@ -8,8 +8,8 @@ A game launcher for Windows 11 and 10. Your games from Steam, Epic and nine othe
 
 ## Download
 
-1. Sign in to GitHub, then **[download Galideck 1.9.4](https://github.com/jimitchoudhary2013-svg/ArcForge/actions/runs/52517061060/artifacts/18142697668)**.
-2. Right-click the downloaded file, choose **Extract All**, and open **Galideck_0.5.0_x64-setup.exe**.
+1. Sign in to GitHub, then **[download Galideck 1.9.4](https://github.com/jimitchoudhary2013-svg/GaliDeck-By-Indium-Studio/actions/runs/52745254564/artifacts/18239091014)**.
+2. Right-click the downloaded file, choose **Extract All**, and open **Galideck_0.6.0_x64-setup.exe**.
 3. If Windows says it "protected your PC", click **More info**, then **Run anyway**. It appears because the app isn't signed yet.
 
 That's it. If you have ARCFORGE or GameDeck, this replaces it and keeps your games, playtime and sign-in.
@@ -20,6 +20,7 @@ That's it. If you have ARCFORGE or GameDeck, this replaces it and keeps your gam
 - **Shows what's out there.** Discover has Steam's top sellers, new games, sales, demos and genres, Epic's giveaways with their countdown, and what's free on GOG.
 - **Installs through the real stores.** For Steam games it asks Steam, then shows the progress Steam itself writes down. Epic and GOG open their own page. You need your own account and, for paid games, your own copy.
 - **Puts your games on your TV or phone.** If you have [Sunshine](https://github.com/LizardByte/Sunshine), open **Play on your TV** and turn on one switch. Your games then show up in [Moonlight](https://moonlight-stream.org) with their covers.
+- **Keeps your best moments.** Turn on **Clips**, and while a game runs Galideck keeps the last 15 to 120 seconds ready. Press Alt+F10 to save them as a video on your PC. Nothing is uploaded.
 - **Counts how long you really play**, even if you close Galideck in the middle of a game.
 - **Looks after the shelf.** Favourites, tags, search, and your own covers: drop a picture on a game. Dark and light.
 - **Has a place for your name.** Sign in with Google to choose a username and picture. It is optional, and everything else works without it.

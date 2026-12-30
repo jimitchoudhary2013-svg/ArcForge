@@ -3,6 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 import { AccountPage } from "./components/AccountPage";
 import { AddGameDialog } from "./components/AddGameDialog";
+import { ClipsPage } from "./components/ClipsPage";
 import { ClosingDialog } from "./components/ClosingDialog";
 import { primaryButton } from "./components/Dialog";
 import { Browse, Discover } from "./components/Discover";
@@ -71,6 +72,16 @@ export default function App() {
       void unlisten.then((stop) => stop());
     };
   }, []);
+
+  // A saved clip is announced wherever the user happens to be.
+  const { showError: clipFailed, showNotice: clipSaved } = library;
+  useEffect(() => {
+    const listeners = [
+      listen<{ name: string }>("clip-saved", (event) => clipSaved(`Clip saved: ${event.payload.name}`)),
+      listen<string>("clip-failed", (event) => clipFailed(event.payload)),
+    ];
+    return () => listeners.forEach((listener) => void listener.then((stop) => stop()));
+  }, [clipFailed, clipSaved]);
 
   const cancelClose = useCallback(() => {
     setClosing(false);
@@ -345,6 +356,10 @@ export default function App() {
               onSignIn={() => void startSignIn()}
               onLeave={() => go({ kind: "home" })}
             />
+          ) : place.kind === "clips" ? (
+            <Plain>
+              <ClipsPage onError={showError} />
+            </Plain>
           ) : place.kind === "streaming" ? (
             <Plain>
               <StreamingPage streaming={streaming} onError={showError} />
