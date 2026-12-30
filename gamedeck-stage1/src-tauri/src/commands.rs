@@ -625,11 +625,40 @@ pub async fn add_scan_folder(
     queries::list_scan_folders(&state.pool).await
 }
 
+/// How many games would go if this folder's games were removed with it.
+#[tauri::command]
+pub async fn games_in_scan_folder(state: State<'_, AppState>, folder_id: i64) -> AppResult<usize> {
+    Ok(imports::games_from_folder(&state.pool, folder_id)
+        .await?
+        .len())
+}
+
+/// Stops searching a folder and, if asked, takes its games out of the library.
+/// Nothing on the disk is touched. They are not remembered as removed, so
+/// choosing the folder again brings them back.
 #[tauri::command]
 pub async fn remove_scan_folder(
+    app: tauri::AppHandle,
     state: State<'_, AppState>,
     folder_id: i64,
+    remove_games: bool,
 ) -> AppResult<Vec<ScanFolder>> {
+    if remove_games {
+        let games = imports::games_from_folder(&state.pool, folder_id).await?;
+        {
+            let running = state.running.lock().await;
+            if games.iter().any(|id| running.contains_key(id)) {
+                return Err(AppError::user(
+                    "Stop the game that is running from this folder first.",
+                ));
+            }
+        }
+        for id in games {
+            queries::delete_game(&state.pool, id).await?;
+        }
+        let _ = streaming::update_quietly(&state).await;
+        let _ = app.emit("library-changed", ());
+    }
     queries::remove_scan_folder(&state.pool, folder_id).await?;
     queries::list_scan_folders(&state.pool).await
 }

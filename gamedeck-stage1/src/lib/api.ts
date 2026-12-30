@@ -84,8 +84,11 @@ export const api = {
   addScanFolder: (path: string, maxDepth?: number) =>
     invoke<ScanFolder[]>("add_scan_folder", { path, maxDepth }),
 
-  removeScanFolder: (folderId: number) =>
-    invoke<ScanFolder[]>("remove_scan_folder", { folderId }),
+  gamesInScanFolder: (folderId: number) =>
+    invoke<number>("games_in_scan_folder", { folderId }),
+
+  removeScanFolder: (folderId: number, removeGames: boolean) =>
+    invoke<ScanFolder[]>("remove_scan_folder", { folderId, removeGames }),
 
   suggestedFolders: () => invoke<string[]>("suggested_folders"),
 
