@@ -617,7 +617,8 @@ await step("Watching, renaming and deleting it", async () => {
   await until("the file to go", () => clipFiles().length === 0, 10);
   check("it is off the list", (await app.command("clips_overview")).clips.length === 0);
   powershell("Stop-Process -Name ColourWheel");
-  await app.says("Start a game from Galideck", 30);
+  // Not only the window: Galideck has to have seen that the game is over.
+  await app.says("Clips are on. Start a game from Galideck", 60);
   saveKey();
   await sleep(3000);
   check("the key does nothing without a game", clipFiles().length === 0, clipFiles());
