@@ -6,6 +6,7 @@ use super::{now, Platform, SharedReport};
 use crate::clips::{lock, SharedRing};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
+use windows::core::HRESULT;
 use windows::Win32::Media::Audio::*;
 use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_ALL};
 
@@ -14,6 +15,8 @@ const RATE: i64 = 48_000;
 const BYTES_PER_SAMPLE: usize = 4;
 const AAC_BYTES: usize = 1024 * BYTES_PER_SAMPLE;
 const PCM: u16 = 1;
+/// "Element not found": there is no sound output at all.
+const NOT_FOUND: HRESULT = HRESULT(0x8007_0490_u32 as i32);
 
 struct Loopback {
     client: IAudioClient,
@@ -121,7 +124,13 @@ pub fn record(ring: &SharedRing, report: &SharedReport, stop: &AtomicBool) -> Re
     let failed = |err: windows::core::Error| format!("Clips have no sound: {}", err.message());
     let _platform = Platform::start().map_err(failed)?;
     let mut encoder = Encoder::sound().map_err(failed)?;
-    let mut speakers = Some(Loopback::open().map_err(failed)?);
+    let mut speakers = Some(Loopback::open().map_err(|err| {
+        if err.code() == NOT_FOUND {
+            "Clips have no sound: Windows has no speakers or headphones to listen to.".to_string()
+        } else {
+            failed(err)
+        }
+    })?);
     lock(report).audio = Some((RATE as u32, 2));
 
     let mut sound = Timeline {

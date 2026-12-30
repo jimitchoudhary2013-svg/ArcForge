@@ -494,6 +494,7 @@ pub fn record(
         let stamp = base + due * SECOND / i64::from(fps);
         let duration = SECOND / i64::from(fps);
 
+        let sent;
         match &picture.processor {
             Some(processor) => {
                 let converted = texture(
@@ -509,9 +510,8 @@ pub fn record(
                     .convert(&picture.latest, &converted)
                     .map_err(failed)?;
                 if encoder.direct {
-                    encoder
-                        .encode(Input::Texture(&converted), stamp, duration, &mut packets)
-                        .map_err(failed)?;
+                    sent =
+                        encoder.encode(Input::Texture(&converted), stamp, duration, &mut packets);
                 } else {
                     if staging.as_ref().is_none_or(|(s, _)| *s != size) {
                         let made = texture(
@@ -537,9 +537,7 @@ pub fn record(
                         )
                         .map_err(failed)?;
                     }
-                    encoder
-                        .encode(Input::Bytes(&nv12), stamp, duration, &mut packets)
-                        .map_err(failed)?;
+                    sent = encoder.encode(Input::Bytes(&nv12), stamp, duration, &mut packets);
                 }
             }
             None => {
@@ -567,10 +565,19 @@ pub fn record(
                     .map_err(failed)?;
                 }
                 convert_on_cpu(&bgra, picture.size, size, &mut nv12);
-                encoder
-                    .encode(Input::Bytes(&nv12), stamp, duration, &mut packets)
-                    .map_err(failed)?;
+                sent = encoder.encode(Input::Bytes(&nv12), stamp, duration, &mut packets);
             }
+        }
+        match sent {
+            Ok(()) => {}
+            // A graphics card encoder that fails to get going is not the end.
+            Err(err) if encoder.hardware && !described => {
+                eprintln!("{} failed: {err}; using the processor", encoder.name);
+                encoder = open(true)?;
+                first_input = None;
+                continue;
+            }
+            Err(err) => return Err(failed(err)),
         }
         first_input.get_or_insert(time);
 

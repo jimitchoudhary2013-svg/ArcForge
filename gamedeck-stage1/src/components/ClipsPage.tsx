@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 import { clipSource, clipsApi } from "../lib/clips";
@@ -269,7 +270,8 @@ function Player({
 }) {
   const [name, setName] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
-  return (
+  // On the page's own layer the menu at the bottom would cover it.
+  return createPortal(
     <Dialog
       title={clip.name}
       description={`${clip.game}, ${clip.width} × ${clip.height}, ${formatSize(clip.size)}`}
@@ -332,6 +334,7 @@ function Player({
           </button>
         </form>
       )}
-    </Dialog>
+    </Dialog>,
+    document.body,
   );
 }
