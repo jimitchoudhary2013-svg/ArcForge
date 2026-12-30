@@ -141,6 +141,7 @@ pub fn run() {
             commands::list_scan_folders,
             commands::add_scan_folder,
             commands::remove_scan_folder,
+            commands::games_in_scan_folder,
             commands::running_games,
             commands::launch_game,
             commands::force_quit,

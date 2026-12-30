@@ -626,6 +626,27 @@ await step("Watching, renaming and deleting it", async () => {
   await app.command("clips_change_settings", { settings: { ...now, on: false } });
 });
 
+await step("Removing a folder and everything it added", async () => {
+  powershell(`foreach ($name in 'Alpha Tool', 'Beta Tool', 'Gamma Tool') {
+    New-Item -ItemType Directory -Force "C:\\Many Programs\\$name" | Out-Null
+    Copy-Item 'C:\\By Hand\\Colour Wheel\\ColourWheel.exe' "C:\\Many Programs\\$name\\$name.exe" }`);
+  const added = ["Alpha Tool", "Beta Tool", "Gamma Tool"];
+  await app.press("Library");
+  const before = await titles();
+  await app.command("add_scan_folder", { path: "C:\\Many Programs" });
+  await app.press("Find games");
+  await until("the three programs", () => shows(added), 60);
+  await app.press("Settings");
+  await app.press("Stop looking in C:\\Many Programs");
+  await app.says("Remove all 3 games", 10);
+  await app.picture(join(pictures, "15-remove-folder.png"));
+  await app.press("Remove all 3 games");
+  await app.press("Library");
+  await until("them to go", async () => !(await titles()).some((t) => added.includes(t)), 20);
+  check("every other game stayed", JSON.stringify(await titles()) === JSON.stringify(before), await titles());
+  check("the files are still on the disk", powershell(`Test-Path 'C:\\Many Programs\\Alpha Tool\\Alpha Tool.exe'`) === "True");
+});
+
 await step("Starting hidden, the way Windows does it", async () => {
   await quit();
   await open("--hidden");

@@ -418,6 +418,35 @@ pub async fn forget_removed(pool: &SqlitePool) -> AppResult<()> {
     set_setting(pool, REMOVED, "[]").await
 }
 
+/// The games a search of this folder added, leaving out any that another
+/// folder still being searched would only add again.
+pub async fn games_from_folder(pool: &SqlitePool, folder_id: i64) -> AppResult<Vec<i64>> {
+    let folders = super::list_scan_folders(pool).await?;
+    let Some(folder) = folders.iter().find(|folder| folder.id == folder_id) else {
+        return Ok(Vec::new());
+    };
+    let covers = |folder: &str, game: &str| game == folder || is_inside(game, folder);
+    let gone = path_key(&folder.path);
+    let kept: Vec<String> = folders
+        .iter()
+        .filter(|other| other.id != folder_id && other.enabled)
+        .map(|other| path_key(&other.path))
+        .collect();
+    let rows = sqlx::query("SELECT id, source_app_id FROM games WHERE source = 'scan'")
+        .fetch_all(pool)
+        .await?;
+    let mut games = Vec::new();
+    for row in rows {
+        let Some(place) = row.try_get::<Option<String>, _>("source_app_id")? else {
+            continue;
+        };
+        if covers(&gone, &place) && !kept.iter().any(|other| covers(other, &place)) {
+            games.push(row.try_get("id")?);
+        }
+    }
+    Ok(games)
+}
+
 // ---------------------------------------------------------- starting directly
 
 /// Games the user wants started from their own file instead of the launcher.
@@ -489,6 +518,36 @@ mod tests {
     async fn titles(pool: &SqlitePool) -> Vec<String> {
         let games = list_games(pool, true).await.unwrap();
         games.into_iter().map(|view| view.game.title).collect()
+    }
+
+    #[tokio::test]
+    async fn a_folder_gives_back_only_the_games_it_added() {
+        let fake = FakePc::new();
+        let pool = pool(&fake).await;
+        let folder = |path: &str| fake.path(path).display().to_string();
+        for path in ["D", "D/Kept"] {
+            fake.file(&format!("{path}/.keep"), "x");
+        }
+        let found = |name: &str| {
+            let mut found = game(&fake, name, name);
+            found.app_id = path_key(&folder(&format!("D/{name}")));
+            found
+        };
+        let scanned = [found("Hades"), found("Celeste"), found("Kept")];
+        import(&pool, "scan", &scanned, false).await.unwrap();
+        import(&pool, "steam", &[game(&fake, "1", "Portal")], true)
+            .await
+            .unwrap();
+        let all = super::super::add_scan_folder(&pool, &folder("D"), 4)
+            .await
+            .unwrap();
+        super::super::add_scan_folder(&pool, &folder("D/Kept"), 4)
+            .await
+            .unwrap();
+
+        // Neither the Steam game nor the one another folder would find again.
+        assert_eq!(games_from_folder(&pool, all).await.unwrap().len(), 2);
+        assert!(games_from_folder(&pool, all + 100).await.unwrap().is_empty());
     }
 
     #[tokio::test]

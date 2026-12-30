@@ -7,7 +7,7 @@ import { errorMessage } from "../lib/types";
 import type { Launcher, ScanFolder } from "../lib/types";
 import type { ThemePreference } from "../lib/theme";
 import { Section, Switch } from "./Controls";
-import { ghostButton } from "./Dialog";
+import { Dialog, dangerButton, ghostButton } from "./Dialog";
 import { CloseIcon, FolderIcon, PlusIcon, WarningIcon } from "./Icons";
 import { LauncherIcon } from "./LauncherIcon";
 
@@ -42,6 +42,7 @@ export function SettingsPage({
   const [withWindows, setWithWindows] = useState(false);
   const [folders, setFolders] = useState<ScanFolder[]>([]);
   const [suggested, setSuggested] = useState<string[]>([]);
+  const [leaving, setLeaving] = useState<{ folder: ScanFolder; games: number } | null>(null);
   const [removed, setRemoved] = useState(0);
   const [version, setVersion] = useState("");
 
@@ -95,6 +96,20 @@ export function SettingsPage({
     });
     if (typeof picked === "string") await addFolder(picked);
   };
+
+  const stopLooking = (folder: ScanFolder, removeGames: boolean) =>
+    attempt(async () => {
+      setLeaving(null);
+      setFolders(await api.removeScanFolder(folder.id, removeGames));
+    });
+
+  // Only ask about the games when there are some to ask about.
+  const askToRemove = (folder: ScanFolder) =>
+    attempt(async () => {
+      const games = await api.gamesInScanFolder(folder.id);
+      if (games === 0) await stopLooking(folder, false);
+      else setLeaving({ folder, games });
+    });
 
   const installed = launchers.filter((launcher) => launcher.installed);
   const missing = launchers.filter((launcher) => !launcher.installed);
@@ -160,10 +175,8 @@ export function SettingsPage({
                   <button
                     type="button"
                     aria-label={`Stop looking in ${folder.path}`}
-                    title="Stop looking here. Games already found stay in your library."
-                    onClick={() =>
-                      void attempt(async () => setFolders(await api.removeScanFolder(folder.id)))
-                    }
+                    title="Remove this folder"
+                    onClick={() => void askToRemove(folder)}
                     className="focusable rounded-md p-1.5 text-ink-3 hover:bg-surface-2 hover:text-ink-1"
                   >
                     <CloseIcon />
@@ -188,6 +201,37 @@ export function SettingsPage({
             ))}
           </div>
         </Section>
+
+        {leaving && (
+          <Dialog
+            title="Remove this folder"
+            description={leaving.folder.path}
+            onClose={() => setLeaving(null)}
+            footer={
+              <>
+                <button
+                  type="button"
+                  className={ghostButton}
+                  onClick={() => void stopLooking(leaving.folder, false)}
+                >
+                  Keep the games
+                </button>
+                <button
+                  type="button"
+                  className={dangerButton}
+                  onClick={() => void stopLooking(leaving.folder, true)}
+                >
+                  {leaving.games === 1 ? "Remove 1 game" : `Remove all ${leaving.games} games`}
+                </button>
+              </>
+            }
+          >
+            <p className="text-sm leading-relaxed text-ink-1">
+              Removing the games only takes them out of Galideck, along with their playtime. No files
+              on your PC are deleted.
+            </p>
+          </Dialog>
+        )}
 
         <Section title="Library">
           <Switch
