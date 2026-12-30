@@ -554,7 +554,11 @@ const saveKey = () =>
 const ffmpeg = (program, ...args) => execFileSync(program, args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1 << 26 });
 
 await step("Recording a clip of a game", async () => {
-  await app.command("add_game", { game: { exePath: "C:\\By Hand\\Colour Wheel\\ColourWheel.exe", title: "Colour Wheel" } });
+  await app.press("Library");
+  await app.press("Add a game");
+  await app.type("Game file", "C:\\By Hand\\Colour Wheel\\ColourWheel.exe");
+  await app.press("Add to library");
+  const { title } = await until("the game in the library", async () => (await library()).find((g) => /colour ?wheel/i.test(g.title)), 10);
   await app.press("Clips");
   await app.says("Turn on Clips", 15);
   await app.picture(join(pictures, "10-clips-off.png"));
@@ -565,7 +569,7 @@ await step("Recording a clip of a game", async () => {
   // Short and small, because this machine has no graphics card.
   await app.command("clips_change_settings", { settings: { ...off.settings, on: true, seconds: 15, height: 720, fps: 30 } });
   await app.press("Library");
-  await app.press("Play Colour Wheel");
+  await app.press(`Play ${title}`);
   await until("the game", () => running("ColourWheel"), 20);
   await app.press("Clips");
   await app.says("Ready: press Alt+F10", 40);
