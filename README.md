@@ -8,8 +8,8 @@ A game launcher for Windows 11 and 10. Your games from Steam, Epic and nine othe
 
 ## Download
 
-1. Sign in to GitHub, then **[download Galideck 1.9.4](https://github.com/jimitchoudhary2013-svg/GaliDeck-By-Indium-Studio/actions/runs/52745254564/artifacts/18239091014)**.
-2. Right-click the downloaded file, choose **Extract All**, and open **Galideck_0.6.0_x64-setup.exe**.
+1. Sign in to GitHub, then **[download Galideck 1.9.4](https://github.com/jimitchoudhary2013-svg/GaliDeck-By-Indium-Studio/actions/runs/52754199614/artifacts/18242004656)**.
+2. Right-click the downloaded file, choose **Extract All**, and open **Galideck_0.6.1_x64-setup.exe**.
 3. If Windows says it "protected your PC", click **More info**, then **Run anyway**. It appears because the app isn't signed yet.
 
 That's it. If you have ARCFORGE or GameDeck, this replaces it and keeps your games, playtime and sign-in.
