@@ -1,6 +1,6 @@
 # Galideck
 
-A game launcher for Windows 11 and 10. Your games from Steam, Epic and nine other launchers in one place, and what's trending and free in the stores next to them. This is an early version. It used to be called ARCFORGE, and GameDeck before that.
+A game launcher for Windows 11 and 10. Your games from Steam, Epic and nine other launchers in one place, and what's trending and free in the stores next to them. This is an early version.
 
 ![Galideck's home screen: the last played game across the whole window, with other recent games beside it](docs/galideck.jpg)
 
