@@ -18,6 +18,43 @@ function Build($name, $code) {
 
 Build "game" 'static class Game { static void Main() { System.Threading.Thread.Sleep(600000); } }'
 
+# A game with something to see and hear, for recording clips of.
+Set-Content "$work\wheel.cs" @'
+using System; using System.Drawing; using System.IO; using System.Media; using System.Windows.Forms;
+class Wheel : Form {
+  int turn;
+  Wheel() {
+    Text = "Colour Wheel"; ClientSize = new Size(1280, 720); DoubleBuffered = true;
+    StartPosition = FormStartPosition.CenterScreen;
+    var timer = new Timer { Interval = 16 };
+    timer.Tick += delegate { turn += 3; Invalidate(); };
+    timer.Start();
+  }
+  protected override void OnPaint(PaintEventArgs e) {
+    var colours = new[] { Color.OrangeRed, Color.Gold, Color.LimeGreen, Color.DeepSkyBlue, Color.MediumOrchid, Color.White };
+    e.Graphics.Clear(Color.Navy);
+    for (int i = 0; i < 6; i++)
+      using (var brush = new SolidBrush(colours[i]))
+        e.Graphics.FillPie(brush, 340, 60, 600, 600, turn + i * 60, 60);
+    using (var font = new Font("Segoe UI", 40)) e.Graphics.DrawString("frame " + turn / 3, font, Brushes.White, 20, 20);
+  }
+  static void Tone() {
+    var data = new MemoryStream(); var w = new BinaryWriter(data);
+    int samples = 48000;
+    w.Write("RIFF".ToCharArray()); w.Write(36 + samples * 2); w.Write("WAVEfmt ".ToCharArray());
+    w.Write(16); w.Write((short)1); w.Write((short)1); w.Write(48000); w.Write(96000); w.Write((short)2); w.Write((short)16);
+    w.Write("data".ToCharArray()); w.Write(samples * 2);
+    for (int i = 0; i < samples; i++) w.Write((short)(6000 * Math.Sin(i * 2 * Math.PI * 440 / 48000)));
+    data.Position = 0;
+    try { new SoundPlayer(data).PlayLooping(); } catch (Exception) { }
+  }
+  [STAThread] static void Main() { Tone(); Application.Run(new Wheel()); }
+}
+'@
+New-Item -ItemType Directory -Force "C:\By Hand\Colour Wheel" | Out-Null
+& $csc /nologo /target:winexe "/out:C:\By Hand\Colour Wheel\ColourWheel.exe" "$work\wheel.cs"
+if ($LASTEXITCODE) { throw "could not build the colour wheel" }
+
 # Steam starts a game when Windows hands it a steam:// link.
 Build "steam" @'
 using System.Diagnostics; using System.IO; using System.Threading;

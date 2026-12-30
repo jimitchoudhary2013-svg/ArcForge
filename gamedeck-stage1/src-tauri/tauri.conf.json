@@ -25,7 +25,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; img-src 'self' asset: http://asset.localhost data: blob: https://*.steamstatic.com https://*.epicgames.com https://*.unrealengine.com https://*.gog-statics.com https://minposkrnmtuiagkffok.supabase.co/storage/v1/object/public/avatars/; style-src 'self' 'unsafe-inline'; connect-src 'self' ipc: http://ipc.localhost",
+      "csp": "default-src 'self'; img-src 'self' asset: http://asset.localhost data: blob: https://*.steamstatic.com https://*.epicgames.com https://*.unrealengine.com https://*.gog-statics.com https://minposkrnmtuiagkffok.supabase.co/storage/v1/object/public/avatars/; media-src 'self' asset: http://asset.localhost; style-src 'self' 'unsafe-inline'; connect-src 'self' ipc: http://ipc.localhost",
       "assetProtocol": {
         "enable": true,
         "scope": {

@@ -8,6 +8,7 @@
 //! quitting Galideck must never close a game someone is playing.
 
 use super::{join_args, LaunchError, ProcessGroup, SpawnRequest, ERROR_NO_ASSOCIATION};
+use std::collections::HashSet;
 use std::os::windows::io::AsRawHandle;
 use std::path::Path;
 use std::process::{Child, Command};
@@ -17,7 +18,8 @@ use windows_sys::Win32::System::Com::{
 };
 use windows_sys::Win32::System::JobObjects::{
     AssignProcessToJobObject, CreateJobObjectW, JobObjectBasicAccountingInformation,
-    QueryInformationJobObject, TerminateJobObject, JOBOBJECT_BASIC_ACCOUNTING_INFORMATION,
+    JobObjectBasicProcessIdList, QueryInformationJobObject, TerminateJobObject,
+    JOBOBJECT_BASIC_ACCOUNTING_INFORMATION,
 };
 use windows_sys::Win32::System::Threading::{
     GetExitCodeProcess, GetProcessId, TerminateProcess, WaitForSingleObject,
@@ -119,6 +121,33 @@ impl ProcessGroup for JobGroup {
         self.exit.is_some()
     }
 
+    fn pids(&self) -> HashSet<u32> {
+        let mut pids = HashSet::new();
+        if self.exit.is_none() {
+            pids.insert(self.child.id());
+        }
+        if let Some(job) = self.job.as_ref() {
+            // Room for far more processes than a game has, laid out as
+            // JOBOBJECT_BASIC_PROCESS_ID_LIST: two counts, then the ids.
+            let mut list = [0usize; 258];
+            // SAFETY: the buffer is writable, aligned and its size is given.
+            unsafe {
+                QueryInformationJobObject(
+                    job.0,
+                    JobObjectBasicProcessIdList,
+                    list.as_mut_ptr().cast(),
+                    std::mem::size_of_val(&list) as u32,
+                    std::ptr::null_mut(),
+                )
+            };
+            // SAFETY: the second count is the upper half of the header.
+            let listed = unsafe { *list.as_ptr().cast::<u32>().add(1) } as usize;
+            let ids = 8 / std::mem::size_of::<usize>();
+            pids.extend(list.iter().skip(ids).take(listed).map(|&id| id as u32));
+        }
+        pids
+    }
+
     fn exit_code(&self) -> Option<i64> {
         self.exit.and_then(|status| status.code()).map(i64::from)
     }
@@ -170,6 +199,15 @@ impl ProcessGroup for ElevatedGroup {
 
     fn starter_exited(&self) -> bool {
         self.exited
+    }
+
+    fn pids(&self) -> HashSet<u32> {
+        // SAFETY: the handle is open.
+        let pid = unsafe { GetProcessId(self.process.0) };
+        (!self.exited && pid != 0)
+            .then_some(pid)
+            .into_iter()
+            .collect()
     }
 
     fn exit_code(&self) -> Option<i64> {

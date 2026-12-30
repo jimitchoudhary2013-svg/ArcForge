@@ -1,5 +1,6 @@
 mod account;
 mod art;
+mod clips;
 mod commands;
 mod db;
 mod downloads;
@@ -89,7 +90,16 @@ pub fn run() {
                 false,
             ))
             .unwrap_or(false);
+            let saved = tauri::async_runtime::block_on(queries::get_setting(&pool, clips::SETTING))
+                .unwrap_or_default();
+            let recorder = std::sync::Arc::new(clips::Clips::new(
+                &data_dir,
+                app.path().video_dir().ok(),
+                saved,
+            ));
+            app.manage(recorder.clone());
             app.manage(AppState::new(pool, data_dir, close_to_tray));
+            clips::run(app.handle().clone(), recorder);
 
             // Without an icon to click, a hidden window could never be found.
             let has_tray = tray::create(app.handle())
@@ -180,6 +190,13 @@ pub fn run() {
             commands::set_profile_picture,
             commands::use_google_picture,
             commands::remove_profile_picture,
+            clips::commands::clips_overview,
+            clips::commands::clips_change_settings,
+            clips::commands::clip_rename,
+            clips::commands::clip_favourite,
+            clips::commands::clip_delete,
+            clips::commands::clip_show,
+            clips::commands::clips_open_folder,
         ])
         .build(tauri::generate_context!())
         .expect("Galideck failed to start")

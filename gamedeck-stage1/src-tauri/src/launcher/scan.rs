@@ -135,6 +135,20 @@ impl GameScanner {
         alive
     }
 
+    /// The processes `any_alive` would report.
+    pub fn pids(&mut self) -> HashSet<u32> {
+        let known = std::mem::take(&mut self.already_running);
+        let pids = self
+            .matching()
+            .into_iter()
+            .map(|(key, _)| key)
+            .filter(|key| !known.contains(key))
+            .map(|(pid, _)| pid)
+            .collect();
+        self.already_running = known;
+        pids
+    }
+
     /// Terminates only what `any_alive` would report.
     pub fn kill_all(&mut self) {
         let known = std::mem::take(&mut self.already_running);

@@ -21,6 +21,7 @@ use other as platform;
 #[allow(unused_imports)]
 pub use scan::count_running;
 use scan::GameScanner;
+use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -121,6 +122,10 @@ trait ProcessGroup: Send {
     fn starter_exited(&self) -> bool;
     fn exit_code(&self) -> Option<i64>;
     fn kill(&mut self) -> Result<(), LaunchError>;
+    /// The processes it knows it started.
+    fn pids(&self) -> HashSet<u32> {
+        HashSet::new()
+    }
 }
 
 /// A running game: the processes plus how long it has really been played.
@@ -251,6 +256,13 @@ impl LaunchedGame {
     pub fn is_alive(&mut self) -> bool {
         // Listing every process is the expensive check, so it comes last.
         self.group.is_alive() || self.scanner.any_alive()
+    }
+
+    /// Every process that is this game, to find its window by.
+    pub fn pids(&mut self) -> HashSet<u32> {
+        let mut pids = self.group.pids();
+        pids.extend(self.scanner.pids());
+        pids
     }
 
     pub fn played(&self) -> Duration {
