@@ -234,6 +234,30 @@ export const SoundIcon = ({ off, ...p }: IconProps & { off?: boolean }) => (
   </Svg>
 );
 
+export const PhoneIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path
+      d="M8.600 4.500 6 4.800A2 2 0 0 0 4.200 7c.6 7 5.800 12.200 12.800 12.800a2 2 0 0 0 2.200-1.800l.3-2.600-4.200-1.900-1.900 1.900a12 12 0 0 1-4.800-4.800l1.900-1.900z"
+      fill="currentColor"
+    />
+  </Svg>
+);
+
+export const MicIcon = ({ off, ...p }: IconProps & { off?: boolean }) => (
+  <Svg {...p}>
+    <rect x="9" y="3.500" width="6" height="11" rx="3" fill="currentColor" />
+    <path d="M5.500 11.500a6.500 6.500 0 0 0 13 0M12 18v3" />
+    {off && <path d="M4 4l16 16" />}
+  </Svg>
+);
+
+export const PeopleIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <circle cx="9" cy="8.500" r="3.500" />
+    <path d="M2.800 19.500a6.200 6.200 0 0 1 12.400 0M15.500 5.300a3.500 3.500 0 0 1 0 6.400M17.800 14.200a6.200 6.200 0 0 1 3.400 5.300" />
+  </Svg>
+);
+
 export const BackIcon = (p: IconProps) => (
   <Svg {...p}>
     <path d="M14.5 5.5 8 12l6.5 6.5" />

@@ -400,6 +400,89 @@ pub async fn account_status(state: State<'_, AppState>) -> AppResult<account::St
     Ok(state.account.status().await?)
 }
 
+// ------------------------------------------------------------- friends
+
+#[tauri::command]
+pub async fn list_friends(state: State<'_, AppState>) -> AppResult<account::Friends> {
+    Ok(state.account.friends().await?)
+}
+
+#[tauri::command]
+pub async fn find_people(
+    state: State<'_, AppState>,
+    words: String,
+) -> AppResult<Vec<account::Person>> {
+    Ok(state.account.find_people(&words).await?)
+}
+
+/// True when they are friends right away, because the other one asked first.
+#[tauri::command]
+pub async fn ask_to_be_friends(state: State<'_, AppState>, who: String) -> AppResult<bool> {
+    Ok(state.account.ask_to_be_friends(&who).await?)
+}
+
+#[tauri::command]
+pub async fn answer_friend(state: State<'_, AppState>, who: String, yes: bool) -> AppResult<()> {
+    Ok(state.account.answer_friend(&who, yes).await?)
+}
+
+#[tauri::command]
+pub async fn remove_friend(state: State<'_, AppState>, who: String) -> AppResult<()> {
+    Ok(state.account.remove_friend(&who).await?)
+}
+
+#[tauri::command]
+pub async fn block_person(state: State<'_, AppState>, who: String) -> AppResult<()> {
+    Ok(state.account.block(&who).await?)
+}
+
+/// Passes a note that sets up, changes or ends a call with a friend.
+#[tauri::command]
+pub async fn pass_call_note(
+    state: State<'_, AppState>,
+    friend: String,
+    note: serde_json::Value,
+) -> AppResult<()> {
+    Ok(state.account.pass_note(&friend, note)?)
+}
+
+/// Keeps the line to friends open and tells the window what comes in.
+pub fn keep_line(app: AppHandle) {
+    #[derive(Clone, serde::Serialize)]
+    struct Note {
+        friend: String,
+        mine: bool,
+        note: serde_json::Value,
+    }
+    tauri::async_runtime::spawn(async move {
+        let state = app.state::<AppState>();
+        let tell = |news| match news {
+            account::News::Friends => {
+                let _ = app.emit("friends-changed", ());
+            }
+            account::News::Call { friend, mine, note } => {
+                let _ = app.emit("call-note", Note { friend, mine, note });
+            }
+        };
+        state.account.keep_line(tell).await;
+    });
+}
+
+/// A friend is calling. Never in front of a game: there the sound has to do.
+#[tauri::command]
+pub async fn someone_is_calling(app: AppHandle, state: State<'_, AppState>) -> AppResult<()> {
+    let Some(window) = app.get_webview_window("main") else {
+        return Ok(());
+    };
+    if !window.is_visible().unwrap_or(true) && !state.is_playing() {
+        tray::show_window(&app);
+    }
+    let _ = window.request_user_attention(Some(tauri::UserAttentionType::Critical));
+    Ok(())
+}
+
+// -------------------------------------------------------------- signing in
+
 /// Opens Google in the browser, and answers once the person is back from there.
 #[tauri::command]
 pub async fn sign_in(app: AppHandle, state: State<'_, AppState>) -> AppResult<account::Status> {
@@ -408,6 +491,7 @@ pub async fn sign_in(app: AppHandle, state: State<'_, AppState>) -> AppResult<ac
     if !matches!(result, Err(account::AccountError::Cancelled)) {
         tray::show_window(&app);
     }
+    state.account.changed_hands();
     Ok(result?)
 }
 
@@ -436,7 +520,9 @@ pub fn cancel_sign_in(state: State<'_, AppState>) {
 
 #[tauri::command]
 pub async fn sign_out(state: State<'_, AppState>, everywhere: bool) -> AppResult<account::Status> {
-    Ok(state.account.sign_out(everywhere).await?)
+    let status = state.account.sign_out(everywhere).await?;
+    state.account.changed_hands();
+    Ok(status)
 }
 
 #[tauri::command]
@@ -446,10 +532,12 @@ pub async fn create_profile(
     display_name: String,
     old_enough: bool,
 ) -> AppResult<account::Status> {
-    Ok(state
+    let status = state
         .account
         .create_profile(&username, &display_name, old_enough)
-        .await?)
+        .await?;
+    state.account.changed_hands();
+    Ok(status)
 }
 
 #[tauri::command]

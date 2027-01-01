@@ -10,6 +10,7 @@ export type Place =
   | { kind: "store"; item: StoreItem }
   | { kind: "downloads" }
   | { kind: "clips" }
+  | { kind: "friends" }
   | { kind: "streaming" }
   | { kind: "settings" }
   | { kind: "account" };

@@ -15,6 +15,7 @@ import {
   DownloadIcon,
   GearIcon,
   HomeIcon,
+  PeopleIcon,
   ScreenIcon,
   SearchIcon,
   ShelfIcon,
@@ -192,6 +193,8 @@ interface DockProps {
   /** Installs that wait for something. */
   waiting: number;
   streamingNeedsYou: boolean;
+  /** Friend requests nobody has answered. */
+  requests: number;
 }
 
 /** Which button is lit while a page further down is open. */
@@ -207,12 +210,18 @@ function section(place: Place): Place["kind"] {
   }
 }
 
-export function Dock({ place, onGo, downloading, waiting, streamingNeedsYou }: DockProps) {
+export function Dock({ place, onGo, downloading, waiting, streamingNeedsYou, requests }: DockProps) {
   const lit = section(place);
   const items: { kind: Place["kind"]; label: string; icon: ReactNode; extra?: ReactNode }[] = [
     { kind: "home", label: "Home", icon: <HomeIcon /> },
     { kind: "library", label: "Library", icon: <ShelfIcon /> },
     { kind: "discover", label: "Discover", icon: <CompassIcon /> },
+    {
+      kind: "friends",
+      label: "Friends",
+      icon: <PeopleIcon />,
+      extra: requests > 0 ? <Dot text={`${requests} friend ${requests === 1 ? "request" : "requests"}`} /> : null,
+    },
     { kind: "clips", label: "Clips", icon: <ClipIcon /> },
     {
       kind: "downloads",

@@ -7,12 +7,16 @@
 
 mod callback;
 mod cloud;
+mod friends;
+mod line;
 
 use crate::art;
 use crate::secrets::{Drawer, SignIn};
 use base64::prelude::{Engine, BASE64_URL_SAFE_NO_PAD};
 use callback::{Callback, Outcome};
 use cloud::{Cloud, CloudError, ProfileRow, Tokens};
+pub use friends::{Friends, Person};
+pub use line::News;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::future::Future;
@@ -28,6 +32,7 @@ const EARLY: Duration = Duration::from_secs(90);
 const AVATAR_SIZE: u32 = 384;
 
 pub struct Account {
+    line: line::Line,
     cloud: Cloud,
     drawer: Drawer,
     /// The profile as last seen, so it shows without the internet too.
@@ -108,6 +113,7 @@ impl Account {
 
     fn with(app_data: &Path, cloud: Cloud, drawer: Drawer) -> Self {
         Self {
+            line: line::Line::default(),
             cloud,
             drawer,
             remembered: app_data.join("profile.json"),
@@ -381,6 +387,11 @@ impl Account {
             profile: row.map(|row| self.show(row)),
             ..Status::default()
         }
+    }
+
+    /// Somebody else, or nobody, is signed in now.
+    pub fn changed_hands(&self) {
+        self.line.start_over();
     }
 
     /// Signing out on this PC always works, even without the internet.

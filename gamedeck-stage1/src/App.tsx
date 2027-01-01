@@ -3,12 +3,14 @@ import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 import { AccountPage } from "./components/AccountPage";
 import { AddGameDialog } from "./components/AddGameDialog";
+import { CallCard } from "./components/CallCard";
 import { ClipsPage } from "./components/ClipsPage";
 import { ClosingDialog } from "./components/ClosingDialog";
 import { primaryButton } from "./components/Dialog";
 import { Browse, Discover } from "./components/Discover";
 import { DownloadsPage } from "./components/DownloadsPage";
 import { ForceQuitDialog } from "./components/ForceQuitDialog";
+import { FriendsPage } from "./components/FriendsPage";
 import { GameDetailsDialog } from "./components/GameDetailsDialog";
 import { GamePage } from "./components/GamePage";
 import { Home, steamIds } from "./components/Home";
@@ -23,6 +25,7 @@ import { Welcome } from "./components/Welcome";
 import { useAccount } from "./hooks/useAccount";
 import { useDownloads } from "./hooks/useDownloads";
 import { useDroppedCovers } from "./hooks/useDroppedCovers";
+import { useFriends } from "./hooks/useFriends";
 import { useLibrary } from "./hooks/useLibrary";
 import { useStreaming } from "./hooks/useStreaming";
 import { rememberAsked, wasAsked } from "./lib/account";
@@ -47,6 +50,11 @@ export default function App() {
   const library = useLibrary();
   const streaming = useStreaming(library.showError);
   const account = useAccount(library.showError);
+  const friends = useFriends(
+    Boolean(account.status?.signedIn && account.status.profile),
+    library.showError,
+    library.showNotice,
+  );
   const [history, setHistory] = useState<Visit[]>([{ place: { kind: "home" }, height: 0 }]);
   const [view, setView] = useState<View>({ kind: "library" });
   const [query, setQuery] = useState("");
@@ -360,6 +368,15 @@ export default function App() {
             <Plain>
               <ClipsPage onError={showError} />
             </Plain>
+          ) : place.kind === "friends" ? (
+            <Plain>
+              <FriendsPage
+                state={friends}
+                signedIn={Boolean(account.status?.signedIn && account.status.profile)}
+                onSignIn={() => go({ kind: "account" })}
+                onError={showError}
+              />
+            </Plain>
           ) : place.kind === "streaming" ? (
             <Plain>
               <StreamingPage streaming={streaming} onError={showError} />
@@ -452,11 +469,14 @@ export default function App() {
           onGo={go}
           downloading={active ? (active.total > 0 ? active.done / active.total : 0) : null}
           waiting={waiting}
+          requests={friends.all?.askedMe.length ?? 0}
           streamingNeedsYou={Boolean(
             sunshine && (sunshine.problem || sunshine.waiting > 0 || sunshine.needsRestart),
           )}
         />
       )}
+
+      <CallCard state={friends} />
 
       <div className="pointer-events-none fixed bottom-24 right-6 z-[60] flex flex-col items-end gap-2">
         {library.error && (
