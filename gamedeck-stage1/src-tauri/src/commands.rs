@@ -663,6 +663,38 @@ pub async fn remove_scan_folder(
     queries::list_scan_folders(&state.pool).await
 }
 
+#[tauri::command]
+pub async fn games_in_all_folders(state: State<'_, AppState>) -> AppResult<usize> {
+    Ok(imports::games_from_folders(&state.pool).await?.len())
+}
+
+/// Takes every game found in a folder out of the library, and stops searching
+/// the folders, or the next search would put them all back. No file is touched.
+#[tauri::command]
+pub async fn remove_all_folder_games(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+) -> AppResult<Vec<ScanFolder>> {
+    let games = imports::games_from_folders(&state.pool).await?;
+    {
+        let running = state.running.lock().await;
+        if games.iter().any(|id| running.contains_key(id)) {
+            return Err(AppError::user(
+                "Stop the game that is running from a folder first.",
+            ));
+        }
+    }
+    for folder in queries::list_scan_folders(&state.pool).await? {
+        queries::remove_scan_folder(&state.pool, folder.id).await?;
+    }
+    for id in games {
+        queries::delete_game(&state.pool, id).await?;
+    }
+    let _ = streaming::update_quietly(&state).await;
+    let _ = app.emit("library-changed", ());
+    queries::list_scan_folders(&state.pool).await
+}
+
 // ------------------------------------------------------------- launching
 
 impl RunningEntry {

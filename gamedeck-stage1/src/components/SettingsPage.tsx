@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { listen } from "@tauri-apps/api/event";
 import { getVersion } from "@tauri-apps/api/app";
 import { open } from "@tauri-apps/plugin-dialog";
 import { api } from "../lib/api";
@@ -42,6 +43,8 @@ export function SettingsPage({
   const [withWindows, setWithWindows] = useState(false);
   const [folders, setFolders] = useState<ScanFolder[]>([]);
   const [suggested, setSuggested] = useState<string[]>([]);
+  const [found, setFound] = useState(0);
+  const [clearing, setClearing] = useState(false);
   const [leaving, setLeaving] = useState<{ folder: ScanFolder; games: number } | null>(null);
   const [removed, setRemoved] = useState(0);
   const [version, setVersion] = useState("");
@@ -74,6 +77,20 @@ export function SettingsPage({
       setVersion(await getVersion());
     });
   }, [attempt]);
+
+  useEffect(() => {
+    const count = () => void attempt(async () => setFound(await api.gamesInAllFolders()));
+    count();
+    const listening = listen("library-changed", count);
+    return () => void listening.then((stop) => stop());
+  }, [attempt, folders]);
+
+  const removeAll = () =>
+    attempt(async () => {
+      setClearing(false);
+      setFolders(await api.removeAllFolderGames());
+      setSuggested(await api.suggestedFolders());
+    });
 
   const flip = (key: SwitchName) => (on: boolean) =>
     void attempt(async () => {
@@ -200,7 +217,41 @@ export function SettingsPage({
               </button>
             ))}
           </div>
+          {found > 0 && (
+            <button
+              type="button"
+              onClick={() => setClearing(true)}
+              className={`${dangerButton} mt-3`}
+            >
+              {found === 1
+                ? "Remove the game found in folders"
+                : `Remove all ${found} games found in folders`}
+            </button>
+          )}
         </Section>
+
+        {clearing && (
+          <Dialog
+            title="Remove games found in folders"
+            onClose={() => setClearing(false)}
+            footer={
+              <>
+                <button type="button" className={ghostButton} onClick={() => setClearing(false)}>
+                  Cancel
+                </button>
+                <button type="button" className={dangerButton} onClick={() => void removeAll()}>
+                  {found === 1 ? "Yes, remove it" : `Yes, remove all ${found}`}
+                </button>
+              </>
+            }
+          >
+            <p className="text-sm leading-relaxed text-ink-1">
+              They leave Galideck, along with their playtime, and the folders come off the list so
+              they aren&apos;t added again. No files on your PC are deleted. Games from launchers and
+              ones you added by hand stay.
+            </p>
+          </Dialog>
+        )}
 
         {leaving && (
           <Dialog

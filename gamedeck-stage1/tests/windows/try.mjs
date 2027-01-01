@@ -664,5 +664,28 @@ await step("Starting hidden, the way Windows does it", async () => {
   check("the library is unchanged", Boolean(await until("the games", () => find("Fathom"))));
 });
 
+await step("Removing every game found in folders", async () => {
+  // It started hidden, so the window is a new one.
+  await app.command("add_scan_folder", { path: "C:\\Many Programs" });
+  await app.press("Library");
+  await app.press("Find games");
+  await until("the three programs", () => shows(["Alpha Tool", "Beta Tool", "Gamma Tool"]), 60);
+  const all = (await titles()).length;
+  const found = await app.command("games_in_all_folders");
+  // The folder is gone from the list first, the way it can happen.
+  await app.command("remove_scan_folder", {
+    folderId: (await app.command("list_scan_folders")).find((f) => f.path === "C:\\Many Programs").id,
+    removeGames: false,
+  });
+  await app.press("Settings");
+  await app.press(`Remove all ${found} games found in folders`);
+  await app.picture(join(pictures, "16-remove-all.png"));
+  await app.press(`Yes, remove all ${found}`);
+  await app.press("Library");
+  await until("them to go", async () => (await titles()).length === all - found, 20);
+  check("none came from a folder", (await app.command("games_in_all_folders")) === 0);
+  check("no folder is searched any more", (await app.command("list_scan_folders")).length === 0);
+});
+
 console.log(failures ? `\n${failures} problem(s).` : "\nEverything worked.");
 process.exit(failures ? 1 : 0);

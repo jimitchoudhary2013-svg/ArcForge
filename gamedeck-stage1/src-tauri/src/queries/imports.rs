@@ -447,6 +447,15 @@ pub async fn games_from_folder(pool: &SqlitePool, folder_id: i64) -> AppResult<V
     Ok(games)
 }
 
+/// Every game that searching a folder added, whether or not the folder is
+/// still on the list.
+pub async fn games_from_folders(pool: &SqlitePool) -> AppResult<Vec<i64>> {
+    let rows = sqlx::query("SELECT id FROM games WHERE source = 'scan'")
+        .fetch_all(pool)
+        .await?;
+    rows.iter().map(|row| Ok(row.try_get("id")?)).collect()
+}
+
 // ---------------------------------------------------------- starting directly
 
 /// Games the user wants started from their own file instead of the launcher.
@@ -548,6 +557,8 @@ mod tests {
         // Neither the Steam game nor the one another folder would find again.
         assert_eq!(games_from_folder(&pool, all).await.unwrap().len(), 2);
         assert!(games_from_folder(&pool, all + 100).await.unwrap().is_empty());
+        // All of them, still without the Steam one.
+        assert_eq!(games_from_folders(&pool).await.unwrap().len(), 3);
     }
 
     #[tokio::test]

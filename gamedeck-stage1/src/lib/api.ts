@@ -90,6 +90,10 @@ export const api = {
   removeScanFolder: (folderId: number, removeGames: boolean) =>
     invoke<ScanFolder[]>("remove_scan_folder", { folderId, removeGames }),
 
+  gamesInAllFolders: () => invoke<number>("games_in_all_folders"),
+
+  removeAllFolderGames: () => invoke<ScanFolder[]>("remove_all_folder_games"),
+
   suggestedFolders: () => invoke<string[]>("suggested_folders"),
 
   removedGameCount: () => invoke<number>("removed_game_count"),
