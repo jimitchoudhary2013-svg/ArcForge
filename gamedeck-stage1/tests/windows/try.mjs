@@ -704,8 +704,17 @@ await step("What a call needs", async () => {
   app.run(`void navigator.mediaDevices.getUserMedia({ audio: true }).then(() => (window.asked = "yes"), (e) => (window.asked = e.name))`).catch(() => {});
   await sleep(4000);
   desktop("18-microphone-question");
-  console.log(`       without an answer: ${await app.run("String(window.asked)")}`);
-  await app.send("Browser.grantPermissions", { permissions: ["audioCapture"] });
+  check("it waits for an answer first", (await app.run("String(window.asked)")) === "undefined");
+  // Presses Allow, the way somebody would.
+  const pressed = powershell(`Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+    $named = New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::NameProperty), 'Allow'
+    foreach ($window in [System.Windows.Automation.AutomationElement]::RootElement.FindAll('Children', [System.Windows.Automation.Condition]::TrueCondition)) {
+      $button = $window.FindFirst('Descendants', $named)
+      if ($button) { $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); 'pressed'; break }
+    }`);
+  console.log(`       Allow: ${pressed || "not found"}`);
+  await until("the microphone", async () => (await app.run("String(window.asked)")) !== "undefined", 15);
+  check("pressing Allow lets it in", (await app.run("window.asked")) === "yes", await app.run("window.asked"));
   const heard = await app.run(`(async () => {
     const mic = await navigator.mediaDevices.getUserMedia({ audio: true });
     const [a, b] = [new RTCPeerConnection(), new RTCPeerConnection()];
