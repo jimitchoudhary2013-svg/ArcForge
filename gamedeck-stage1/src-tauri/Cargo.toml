@@ -42,6 +42,8 @@ base64 = "0.23"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 # Windows' own TLS. Only used for Sunshine on this PC and for cover art.
 reqwest = { version = "0.13", default-features = false, features = ["native-tls", "json", "system-proxy"] }
+tokio-tungstenite = { version = "0.30.0", default-features = false, features = ["connect", "native-tls"] }
+futures-util = { version = "0.3.34", default-features = false, features = ["sink"] }
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.56"

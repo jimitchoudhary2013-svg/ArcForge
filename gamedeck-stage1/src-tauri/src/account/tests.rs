@@ -20,6 +20,47 @@ struct Server {
     profile: Option<Value>,
     pictures: HashMap<String, usize>,
     down: bool,
+    /// What the app's open line said, and a way to answer over it.
+    heard: Vec<Value>,
+    line: Option<tokio::sync::mpsc::UnboundedSender<Value>>,
+    friends_since: Option<&'static str>,
+}
+
+const FRIEND: &str = "99999999-2222-4333-8444-555555555555";
+const CHAT: &str = "77777777-2222-4333-8444-555555555555";
+
+/// The part of Realtime the app uses: joining, being there, passing notes on.
+async fn hold(server: Arc<StdMutex<Server>>, talk: TcpStream) {
+    use futures_util::{SinkExt, StreamExt};
+    use tokio_tungstenite::tungstenite::Message;
+    let mut socket = tokio_tungstenite::accept_async(talk).await.unwrap();
+    let (send, mut receive) = tokio::sync::mpsc::unbounded_channel();
+    server.lock().unwrap().line = Some(send);
+    loop {
+        let answer = tokio::select! {
+            answer = receive.recv() => answer.unwrap(),
+            said = socket.next() => {
+                let Some(Ok(Message::Text(text))) = said else { return };
+                let said: Value = serde_json::from_str(&text).unwrap();
+                let mut server = server.lock().unwrap();
+                let join = said["event"] == "phx_join";
+                let allowed = !join
+                    || (said["payload"]["access_token"].as_str() == server.access.as_deref()
+                        && said["payload"]["config"]["private"] == true);
+                let answer = json!({ "topic": said["topic"], "event": "phx_reply", "ref": said["ref"],
+                    "payload": { "status": if allowed { "ok" } else { "error" }, "response": {} } });
+                server.heard.push(said);
+                answer
+            }
+        };
+        if socket
+            .send(Message::text(answer.to_string()))
+            .await
+            .is_err()
+        {
+            return;
+        }
+    }
 }
 
 impl Server {
@@ -73,6 +114,21 @@ impl Server {
         }
         let path = target.split('?').next().unwrap();
         match (method, path) {
+            ("GET", "/rest/v1/friendships") => (
+                200,
+                json!([{ "user_a": ME, "user_b": FRIEND, "asked_by": FRIEND, "accepted_at": self.friends_since }]),
+            ),
+            ("GET", "/rest/v1/profiles") if target.contains("in.(") => (
+                200,
+                json!([{ "id": FRIEND, "username": "pal", "display_name": "Pal", "avatar_path": null,
+                    "created_at": "2026-12-29T00:00:00Z" }]),
+            ),
+            ("POST", "/rest/v1/rpc/my_chats") => (200, json!([])),
+            ("POST", "/rest/v1/rpc/open_chat") if sent["who"] == FRIEND => (200, json!(CHAT)),
+            ("POST", "/rest/v1/rpc/answer_friend_request") => {
+                self.friends_since = Some("2027-01-01T00:00:00Z");
+                (200, Value::Null)
+            }
             ("POST", "/auth/v1/logout") => {
                 (self.access, self.refresh) = (None, None);
                 (200, Value::Null)
@@ -117,6 +173,10 @@ async fn serve(server: Arc<StdMutex<Server>>) -> String {
             let (mut talk, _) = listener.accept().await.unwrap();
             let server = server.clone();
             tokio::spawn(async move {
+                let mut start = [0u8; 13];
+                if talk.peek(&mut start).await.is_ok() && &start == b"GET /realtime" {
+                    return hold(server, talk).await;
+                }
                 let mut all = Vec::new();
                 let mut part = [0u8; 4096];
                 let (head, length) = loop {
@@ -388,4 +448,142 @@ fn google_pictures_are_asked_for_large_enough() {
         larger("https://lh3.googleusercontent.com/a/x"),
         "https://lh3.googleusercontent.com/a/x"
     );
+}
+
+async fn until(what: &str, mut ready: impl FnMut() -> bool) {
+    for _ in 0..200 {
+        if ready() {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    panic!("waited too long for {what}");
+}
+
+/// From a friend request to notes about a call going both ways.
+#[tokio::test]
+async fn a_friend_can_be_called() {
+    let setup = Setup::new("Radium/Test line").await;
+    let account = Arc::new(setup.signed_in().await);
+    let news: Arc<StdMutex<Vec<News>>> = Arc::default();
+    let line = tokio::spawn({
+        let (account, news) = (account.clone(), news.clone());
+        async move {
+            account
+                .keep_line(move |one| news.lock().unwrap().push(one))
+                .await
+        }
+    });
+    let server = setup.server.clone();
+    let say = |event: &str, topic: &str, payload: Value| {
+        let note =
+            json!({ "topic": format!("realtime:{topic}"), "event": event, "payload": payload });
+        server
+            .lock()
+            .unwrap()
+            .line
+            .as_ref()
+            .unwrap()
+            .send(note)
+            .unwrap();
+    };
+    let heard = |event: &str, topic: &str| {
+        let topic = format!("realtime:{topic}");
+        server
+            .lock()
+            .unwrap()
+            .heard
+            .iter()
+            .filter(|said| said["event"] == event && said["topic"] == *topic)
+            .next_back()
+            .cloned()
+    };
+    let (own, chat) = (format!("user:{ME}"), format!("chat:{CHAT}"));
+
+    until("the line", || account.line.is_connected()).await;
+    let all = account.friends().await.unwrap();
+    assert_eq!((all.friends.len(), all.asked_me.len()), (0, 1));
+    assert_eq!(all.asked_me[0].username, "pal");
+    // Not friends yet, so there is nothing to call over.
+    assert!(account.pass_note(FRIEND, json!({})).is_err());
+
+    account.answer_friend(FRIEND, true).await.unwrap();
+    say(
+        "broadcast",
+        &own,
+        json!({ "event": "friends_changed", "payload": {} }),
+    );
+    until("the friend's channel", || {
+        heard("presence", &chat).is_some()
+    })
+    .await;
+    assert!(!account.friends().await.unwrap().friends[0].online);
+
+    let there = |pc: &str| json!({ FRIEND: { "metas": [{ "phx_ref": pc }] }, ME: { "metas": [{ "phx_ref": "x" }] } });
+    say("presence_state", &chat, there("a"));
+    until("the friend", || account.line.is_online(FRIEND)).await;
+    // A second PC comes and the first goes: still there.
+    say(
+        "presence_diff",
+        &chat,
+        json!({ "joins": there("b"), "leaves": {} }),
+    );
+    say(
+        "presence_diff",
+        &chat,
+        json!({ "joins": {}, "leaves": there("a") }),
+    );
+    say(
+        "broadcast",
+        &chat,
+        json!({ "event": "call", "payload": { "kind": "ring", "from": FRIEND } }),
+    );
+    say(
+        "broadcast",
+        &chat,
+        json!({ "event": "call", "payload": { "kind": "accept", "from": ME } }),
+    );
+    until("both notes", || {
+        let news = news.lock().unwrap();
+        let calls: Vec<_> = news
+            .iter()
+            .filter_map(|one| match one {
+                News::Call { friend, mine, note } => Some((friend.as_str(), *mine, &note["kind"])),
+                News::Friends => None,
+            })
+            .collect();
+        calls
+            == [
+                (FRIEND, false, &json!("ring")),
+                (FRIEND, true, &json!("accept")),
+            ]
+    })
+    .await;
+    assert!(account.line.is_online(FRIEND));
+    say(
+        "presence_diff",
+        &chat,
+        json!({ "joins": {}, "leaves": there("b") }),
+    );
+    until("the friend to go", || !account.line.is_online(FRIEND)).await;
+
+    account
+        .pass_note(FRIEND, json!({ "kind": "offer", "from": "somebody else" }))
+        .unwrap();
+    until("the note", || heard("broadcast", &chat).is_some()).await;
+    let sent = heard("broadcast", &chat).unwrap()["payload"].clone();
+    assert_eq!(
+        (&sent["event"], &sent["payload"]["from"]),
+        (&json!("call"), &json!(ME))
+    );
+    assert!(account
+        .pass_note(FRIEND, json!("x".repeat(50_000)))
+        .is_err());
+
+    // Signing out ends it at once.
+    account.sign_out(false).await.unwrap();
+    account.changed_hands();
+    until("the line to end", || !account.line.is_connected()).await;
+    assert!(account.pass_note(FRIEND, json!({})).is_err());
+    line.abort();
 }

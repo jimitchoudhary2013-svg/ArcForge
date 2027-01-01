@@ -160,6 +160,44 @@ impl Cloud {
         first(&bytes)
     }
 
+    /// Where the open line starts. The key only says which project.
+    pub fn line_address(&self) -> String {
+        let address = self.address.replacen("http", "ws", 1);
+        format!("{address}/realtime/v1/websocket?apikey={KEY}&vsn=1.0.0")
+    }
+
+    pub async fn read<T: serde::de::DeserializeOwned>(&self, token: &str, path: &str) -> Answer<T> {
+        let bytes = self
+            .send(self.ask(reqwest::Method::GET, path)?.bearer_auth(token))
+            .await?;
+        serde_json::from_slice(&bytes).map_err(|_| CloudError::Broken(200))
+    }
+
+    /// Asks one of the server's own functions and reads its answer.
+    pub async fn call<T: serde::de::DeserializeOwned>(
+        &self,
+        token: &str,
+        name: &str,
+        with: Value,
+    ) -> Answer<T> {
+        let bytes = self.run(token, name, with).await?;
+        serde_json::from_slice(&bytes).map_err(|_| CloudError::Broken(200))
+    }
+
+    pub async fn tell(&self, token: &str, name: &str, with: Value) -> Answer<()> {
+        self.run(token, name, with).await.map(drop)
+    }
+
+    async fn run(&self, token: &str, name: &str, with: Value) -> Answer<Vec<u8>> {
+        let path = format!("/rest/v1/rpc/{name}");
+        self.send(
+            self.ask(reqwest::Method::POST, &path)?
+                .bearer_auth(token)
+                .json(&with),
+        )
+        .await
+    }
+
     pub async fn create_profile(
         &self,
         token: &str,

@@ -109,6 +109,7 @@ pub fn run() {
                 tray::show_window(app.handle());
             }
             library::keep_up_to_date(app.handle().clone());
+            commands::keep_line(app.handle().clone());
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -184,6 +185,14 @@ pub fn run() {
             commands::open_steam_downloads,
             commands::steam_action,
             commands::account_status,
+            commands::list_friends,
+            commands::find_people,
+            commands::ask_to_be_friends,
+            commands::answer_friend,
+            commands::remove_friend,
+            commands::block_person,
+            commands::pass_call_note,
+            commands::someone_is_calling,
             commands::sign_in,
             commands::open_sign_in_page,
             commands::cancel_sign_in,
