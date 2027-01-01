@@ -1,4 +1,4 @@
-# Galideck
+# Radium
 
 A desktop game launcher for Windows: finds your installed games, shows them as
 one library, and starts them on this PC or offers them to Moonlight.
@@ -40,11 +40,11 @@ Planned: Moonlight hosts as tabs, gamepad navigation, a list view, SteamGridDB.
 
 ## Building it from source (developers only)
 
-**Just want to use Galideck? [Download it here](../README.md#download) instead.**
+**Just want to use Radium? [Download it here](../README.md#download) instead.**
 You need none of the steps below.
 
 To build it yourself you need three things once: the Microsoft C++ build tools,
-Rust, and Node.js. After that, building Galideck is two commands.
+Rust, and Node.js. After that, building Radium is two commands.
 
 ### 1. Rust and the C++ build tools
 
@@ -112,7 +112,7 @@ itself when it finishes. Later starts take seconds.
 pnpm tauri build
 ```
 
-This writes `Galideck_0.5.0_x64-setup.exe` to
+This writes `Radium_0.5.0_x64-setup.exe` to
 `src-tauri\target\release\bundle\nsis\`. It installs per-user, so it needs
 no administrator rights, and it runs on any Windows 11 machine without Rust or
 Node installed.
@@ -135,14 +135,14 @@ optional Windows feature, which Windows 11 ships disabled — add `"msi"` to
 ```
 %APPDATA%\dev.gamedeck.app\
   library.db           SQLite database (WAL mode)
-  covers\ heroes\ icons\   Galideck's own copies of the artwork
+  covers\ heroes\ icons\   Radium's own copies of the artwork
   profile.json         your public profile as last seen, for when you're offline
   sunshine\            covers in the form Sunshine wants
   sunshine-backups\    Sunshine's list as it was before each change (last 20)
 ```
 
 Sign-ins are in Windows Credential Manager: Sunshine's as `GameDeck/Sunshine`, and
-your Galideck account's as `ARCFORGE/Account`, from when Galideck was called that.
+your Radium account's as `ARCFORGE/Account`, from when Radium was called that.
 Deleting `library.db` starts a fresh library; the games themselves are never
 touched.
 
@@ -192,7 +192,7 @@ same job, so "is it still running?" becomes "is the job empty?". That survives
 launchers that exit and leave the real game behind.
 
 A game that belongs to Steam, Epic or another launcher is started by it, outside
-our job. For that case Galideck looks for programs running from the game's
+our job. For that case Radium looks for programs running from the game's
 folder. Until one appears it says "Starting in Steam…", and that wait is not
 playtime.
 The same check decides what **Force quit** closes, so it is deliberately strict.
@@ -205,7 +205,7 @@ Playtime is added up while the game is seen running. Waiting for a launcher to
 hand over is not counted, and neither is time the PC spent asleep. Progress is
 saved every 30 seconds, so a crash or power cut costs at most half a minute.
 
-Quitting Galideck never closes your game. If you close the window mid-game, it
+Quitting Radium never closes your game. If you close the window mid-game, it
 offers to keep counting in the background and close itself when you stop playing.
 
 ### Your account
@@ -219,7 +219,7 @@ project, and its own rules decide who may see or change what. The key in
 Only the refresh token is saved, in Windows Credential Manager. It works once, so
 every renewal saves the next one. The access token stays in memory, and neither is
 ever sent to the window. Without the internet you stay signed in; if the server
-ended the sign-in, Galideck forgets it and asks again.
+ended the sign-in, Radium forgets it and asks again.
 
 Supabase accepts any `http://localhost` address because its **Site URL** is
 `http://localhost:3000`. If that ever changes, add `http://localhost:*/*` to its
@@ -227,16 +227,16 @@ Supabase accepts any `http://localhost` address because its **Site URL** is
 
 ### Sunshine
 
-With a sign-in, Galideck uses Sunshine's own API on `https://localhost:47990`.
-Sunshine makes its own certificate, so Galideck remembers the one it saw when
+With a sign-in, Radium uses Sunshine's own API on `https://localhost:47990`.
+Sunshine makes its own certificate, so Radium remembers the one it saw when
 you signed in and never sends the password to anything that shows another.
 
-Without one it edits `apps.json`. That file is in Program Files, so Galideck
+Without one it edits `apps.json`. That file is in Program Files, so Radium
 starts a second copy of itself as administrator, which accepts only a list that
 matches the checksum it was given, saves it, and closes. This happens only after
-you pressed the button; in the background Galideck never causes a prompt.
+you pressed the button; in the background Radium never causes a prompt.
 
-Either way the list is backed up first. Entries Galideck makes carry a
+Either way the list is backed up first. Entries Radium makes carry a
 `gamedeck-id`. Anything without one is left alone, and so is an entry you edited
 afterwards. Sunshine is only ever restarted after you agree to it.
 
@@ -277,7 +277,7 @@ parameters alone.
 ---
 
 **EA's encrypted list is left alone.** The EA app keeps its library encrypted.
-Galideck reads the plain file every EA game has in its own folder instead of
+Radium reads the plain file every EA game has in its own folder instead of
 breaking that open.
 
 Titles are set in [Archivo](https://github.com/Omnibus-Type/Archivo), under the

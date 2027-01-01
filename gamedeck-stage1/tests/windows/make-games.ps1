@@ -1,4 +1,4 @@
-# Gives a clean Windows machine something for Galideck to find: invented games,
+# Gives a clean Windows machine something for Radium to find: invented games,
 # laid out the way Steam, Epic and GOG really store theirs. The "games" only
 # sleep. Meant for the throwaway machines of GitHub Actions, never for a real PC:
 # it writes to the registry and to Program Files.

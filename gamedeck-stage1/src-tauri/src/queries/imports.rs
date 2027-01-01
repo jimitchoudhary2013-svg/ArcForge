@@ -495,6 +495,46 @@ pub async fn is_shared_folder(pool: &SqlitePool, game_id: i64, folder: &str) -> 
         .any(|path| is_inside(&path_key(path), &folder)))
 }
 
+pub struct Owner {
+    pub id: i64,
+    pub title: String,
+    pub source: String,
+}
+
+/// The game in the library that a running program belongs to: one of its own
+/// files, or something in a folder that is that game's alone.
+pub async fn game_of_program(pool: &SqlitePool, program: &str) -> AppResult<Option<Owner>> {
+    let program = path_key(program);
+    let rows = sqlx::query(
+        "SELECT g.id, g.title, g.source, g.install_path, e.path FROM games g \
+         LEFT JOIN game_executables e ON e.game_id = g.id",
+    )
+    .fetch_all(pool)
+    .await?;
+    let mut inside = None;
+    for row in rows {
+        let owner = || -> Result<Owner, sqlx::Error> {
+            Ok(Owner {
+                id: row.try_get("id")?,
+                title: row.try_get("title")?,
+                source: row.try_get("source")?,
+            })
+        };
+        let file: Option<String> = row.try_get("path")?;
+        if file.is_some_and(|file| path_key(&file) == program) {
+            return Ok(Some(owner()?));
+        }
+        let folder: Option<String> = row.try_get("install_path")?;
+        // A game added by hand may sit in Downloads, among everything else.
+        if folder.is_some_and(|folder| is_inside(&program, &path_key(&folder)))
+            && row.try_get::<String, _>("source")? != "manual"
+        {
+            inside = Some(owner()?);
+        }
+    }
+    Ok(inside)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -556,7 +596,10 @@ mod tests {
 
         // Neither the Steam game nor the one another folder would find again.
         assert_eq!(games_from_folder(&pool, all).await.unwrap().len(), 2);
-        assert!(games_from_folder(&pool, all + 100).await.unwrap().is_empty());
+        assert!(games_from_folder(&pool, all + 100)
+            .await
+            .unwrap()
+            .is_empty());
         // All of them, still without the Steam one.
         assert_eq!(games_from_folders(&pool).await.unwrap().len(), 3);
     }
@@ -798,6 +841,26 @@ mod tests {
         assert!(!is_shared_folder(&pool, ids[0], &folder("D/Hades"))
             .await
             .unwrap());
+    }
+
+    #[tokio::test]
+    async fn a_running_program_is_matched_to_its_game() {
+        let fake = FakePc::new();
+        let pool = pool(&fake).await;
+        let found = [game(&fake, "1", "Hades"), game(&fake, "2", "Hades 2")];
+        let ids = import(&pool, "steam", &found, true).await.unwrap().ids;
+        let owner = |path: &str| {
+            let (pool, path) = (pool.clone(), fake.path(path).display().to_string());
+            async move {
+                game_of_program(&pool, &path)
+                    .await
+                    .unwrap()
+                    .map(|owner| owner.id)
+            }
+        };
+        assert_eq!(owner("D/Hades/Hades.exe").await, Some(ids["1"]));
+        assert_eq!(owner("D/Hades 2/bin/game.exe").await, Some(ids["2"]));
+        assert_eq!(owner("D/Browser/browser.exe").await, None);
     }
 
     #[tokio::test]

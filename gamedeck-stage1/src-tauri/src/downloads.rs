@@ -1,4 +1,4 @@
-//! What Steam is installing, read from the files Steam itself keeps. Galideck
+//! What Steam is installing, read from the files Steam itself keeps. Radium
 //! asks Steam to install something and then only reports what Steam wrote down:
 //! it never guesses, and it cannot pause or cancel in Steam's place.
 

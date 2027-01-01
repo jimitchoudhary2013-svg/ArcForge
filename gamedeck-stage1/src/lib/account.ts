@@ -1,4 +1,4 @@
-// From when Galideck was called ARCFORGE. A new key would ask everyone again.
+// From when Radium was called ARCFORGE. A new key would ask everyone again.
 const ASKED = "arcforge.account-asked";
 
 /** The sign-in screen comes up by itself once, never again after that. */

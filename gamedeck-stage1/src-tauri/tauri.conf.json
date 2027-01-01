@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Galideck",
-  "version": "0.6.2",
+  "productName": "Radium",
+  "version": "1.2.32+7",
   "identifier": "dev.gamedeck.app",
   "build": {
     "beforeDevCommand": "pnpm dev",
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "Galideck",
+        "title": "Radium",
         "width": 1440,
         "height": 900,
         "minWidth": 940,
@@ -56,7 +56,7 @@
         "installerHooks": "windows/hooks.nsh"
       }
     },
-    "publisher": "Galideck"
+    "publisher": "Radium"
   },
-  "mainBinaryName": "Galideck"
+  "mainBinaryName": "Radium"
 }

@@ -1,8 +1,8 @@
 [package]
 name = "gamedeck"
-version = "0.6.2"
-description = "Galideck"
-authors = ["Galideck"]
+version = "1.2.32+7"
+description = "Radium"
+authors = ["Radium"]
 edition = "2021"
 rust-version = "1.97"
 
@@ -45,6 +45,7 @@ reqwest = { version = "0.13", default-features = false, features = ["native-tls"
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.56"
+windows-version = "0.1"
 windows = { version = "0.62", features = [
   "Foundation",
   "Graphics_Capture",
@@ -56,6 +57,7 @@ windows = { version = "0.62", features = [
   "Win32_Graphics_Dwm",
   "Win32_Graphics_Dxgi",
   "Win32_Graphics_Dxgi_Common",
+  "Win32_Graphics_Gdi",
   "Win32_Media_Audio",
   "Win32_Media_MediaFoundation",
   "Win32_Storage_FileSystem",
@@ -64,6 +66,7 @@ windows = { version = "0.62", features = [
   "Win32_System_Ole",
   "Win32_System_Performance",
   "Win32_System_SystemInformation",
+  "Win32_System_Threading",
   "Win32_System_Variant",
   "Win32_System_WinRT_Direct3D11",
   "Win32_System_WinRT_Graphics_Capture",

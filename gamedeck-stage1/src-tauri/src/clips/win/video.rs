@@ -4,8 +4,8 @@
 use super::super::buffer::{Frame, SECOND};
 use super::super::settings::{bitrate, output_size};
 use super::encoder::{Encoder, Input, Packet};
-use super::{now, Platform, SharedReport};
-use crate::clips::{lock, Encoding, Ended, Settings, SharedRing};
+use super::{fills_screen, is_in_front, now, Platform, SharedReport, Window};
+use crate::clips::{lock, note, Encoding, Ended, Settings, SharedRing};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use windows::core::Interface;
@@ -22,13 +22,39 @@ use windows::Win32::Graphics::Direct3D11::*;
 use windows::Win32::Graphics::Dxgi::Common::{
     DXGI_FORMAT, DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_FORMAT_NV12, DXGI_RATIONAL, DXGI_SAMPLE_DESC,
 };
-use windows::Win32::Graphics::Dxgi::IDXGIDevice;
+use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory1, IDXGIDevice, IDXGIFactory1};
+use windows::Win32::Graphics::Gdi::{MonitorFromWindow, MONITOR_DEFAULTTONEAREST};
 use windows::Win32::Media::MediaFoundation::{IMFDXGIDeviceManager, MFCreateDXGIDeviceManager};
 use windows::Win32::System::WinRT::Direct3D11::{
     CreateDirect3D11DeviceFromDXGIDevice, IDirect3DDxgiInterfaceAccess,
 };
 use windows::Win32::System::WinRT::Graphics::Capture::IGraphicsCaptureItemInterop;
-use windows::Win32::UI::WindowsAndMessaging::IsWindow;
+use windows::Win32::UI::WindowsAndMessaging::{IsIconic, IsWindow};
+
+/// How a recording that did not fail came to an end.
+pub enum Outcome {
+    Done,
+    /// Windows never handed over a single picture.
+    NoPicture,
+}
+
+/// The names of the graphics cards, for the report.
+pub fn graphics_cards() -> Vec<String> {
+    // SAFETY: plain calls; the description is a value of its own.
+    unsafe {
+        let Ok(factory) = CreateDXGIFactory1::<IDXGIFactory1>() else {
+            return Vec::new();
+        };
+        (0..8)
+            .map_while(|n| factory.EnumAdapters1(n).ok())
+            .filter_map(|card| card.GetDesc1().ok())
+            .map(|card| {
+                let name = String::from_utf16_lossy(&card.Description);
+                name.trim_end_matches('\0').to_string()
+            })
+            .collect()
+    }
+}
 
 struct Gpu {
     device: ID3D11Device,
@@ -297,12 +323,16 @@ struct Capture {
 }
 
 impl Capture {
-    fn start(gpu: &Gpu, window: HWND) -> windows::core::Result<Self> {
+    fn start(gpu: &Gpu, window: HWND, whole_screen: bool) -> windows::core::Result<Self> {
         // SAFETY: the handle was just found; a closed one only makes this fail.
         unsafe {
             let interop: IGraphicsCaptureItemInterop =
                 windows::core::factory::<GraphicsCaptureItem, IGraphicsCaptureItemInterop>()?;
-            let item: GraphicsCaptureItem = interop.CreateForWindow(window)?;
+            let item: GraphicsCaptureItem = if whole_screen {
+                interop.CreateForMonitor(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST))?
+            } else {
+                interop.CreateForWindow(window)?
+            };
             let device: IDirect3DDevice =
                 CreateDirect3D11DeviceFromDXGIDevice(&gpu.device.cast::<IDXGIDevice>()?)?.cast()?;
             let size = item.Size()?;
@@ -353,7 +383,7 @@ impl Picture {
         )?;
         let processor = if gpu.manager.is_some() {
             Processor::new(gpu, size, to, fps)
-                .inspect_err(|err| eprintln!("no video processor: {err}"))
+                .inspect_err(|err| note(format!("no video processor: {err}")))
                 .ok()
         } else {
             None
@@ -370,14 +400,22 @@ impl Picture {
 const FIRST_PICTURE_WITHIN: i64 = 3 * SECOND;
 /// How long a new window size has to last before the video changes to match.
 const RESIZE_AFTER: i64 = 2 * SECOND;
+/// Windows sends a picture as soon as it starts, so none for this long means
+/// none will come.
+const PICTURE_WITHIN: i64 = 4 * SECOND;
 
+/// `whole_screen`: for full-screen games whose window gives no picture. The
+/// screen is then only looked at while the game is in front and covers it, so
+/// nothing else is ever in a clip.
 pub fn record(
-    window: HWND,
+    game: Window,
+    whole_screen: bool,
     settings: &Settings,
     ring: &SharedRing,
     report: &SharedReport,
     stop: &AtomicBool,
-) -> Result<(), String> {
+) -> Result<Outcome, String> {
+    let window = game.handle();
     let windows_failed =
         |what: &'static str| move |err: windows::core::Error| format!("{what}: {}", err.message());
     let _platform =
@@ -386,7 +424,7 @@ pub fn record(
         return Err("This version of Windows can't capture game windows.".into());
     }
     let gpu = gpu().map_err(windows_failed("The graphics card could not be opened"))?;
-    let mut capture = Capture::start(&gpu, window)
+    let mut capture = Capture::start(&gpu, window, whole_screen)
         .map_err(windows_failed("The game's window can't be captured"))?;
 
     let size = output_size(capture.size, settings.height);
@@ -406,18 +444,41 @@ pub fn record(
     let mut resized: Option<i64> = None;
     let base = now();
     let mut next = 0i64;
+    let mut waited_from = base;
+    // Set once this driver turns out not to manage it.
+    let mut by_hand = false;
 
     while !stop.load(Ordering::SeqCst) {
         // SAFETY: only asks whether the handle still names a window.
         if !unsafe { IsWindow(Some(window)) }.as_bool() {
             lock(report).ended = Some(Ended::LookAgain);
-            return Ok(());
+            return Ok(Outcome::Done);
+        }
+        if picture.is_none() {
+            // A minimised game has nothing to show, and that is no failure.
+            // SAFETY: only asks about the handle.
+            let resting =
+                unsafe { IsIconic(window) }.as_bool() || (whole_screen && !is_in_front(game));
+            if resting {
+                waited_from = now();
+            } else if now() - waited_from > PICTURE_WITHIN {
+                if whole_screen || fills_screen(game) {
+                    return Ok(Outcome::NoPicture);
+                }
+                return Err("Windows gives no picture of this game's window.".into());
+            }
         }
 
         // Keep only the newest picture the game has shown.
         let mut newest = None;
         while let Ok(frame) = capture.pool.TryGetNextFrame() {
             newest = Some(frame);
+        }
+        if whole_screen && !(is_in_front(game) && fills_screen(game)) {
+            // Something else is on the screen now.
+            if let Some(frame) = newest.take() {
+                let _ = frame.Close();
+            }
         }
         if let Some(frame) = newest {
             let content = frame.ContentSize().map_err(failed)?;
@@ -438,7 +499,11 @@ pub fn record(
                     .map_err(failed)?;
             } else {
                 if picture.as_ref().is_none_or(|p| p.size != content) {
-                    picture = Some(Picture::new(&gpu, content, size, fps).map_err(failed)?);
+                    let mut made = Picture::new(&gpu, content, size, fps).map_err(failed)?;
+                    if by_hand {
+                        made.processor = None;
+                    }
+                    picture = Some(made);
                 }
                 if let Some(picture) = &picture {
                     // SAFETY: both are BGRA textures; the box keeps the copy
@@ -478,7 +543,7 @@ pub fn record(
         if output_size(capture.size, settings.height) != size {
             if time - *resized.get_or_insert(time) > RESIZE_AFTER {
                 lock(report).ended = Some(Ended::LookAgain);
-                return Ok(());
+                return Ok(Outcome::Done);
             }
         } else {
             resized = None;
@@ -486,7 +551,7 @@ pub fn record(
 
         // A steady frame rate: a still screen repeats the last picture.
         let due = (time - base) * i64::from(fps) / SECOND;
-        let Some(picture) = picture.as_ref().filter(|_| due >= next) else {
+        let Some(shown) = picture.as_mut().filter(|_| due >= next) else {
             std::thread::sleep(Duration::from_millis(2));
             continue;
         };
@@ -494,10 +559,10 @@ pub fn record(
         let stamp = base + due * SECOND / i64::from(fps);
         let duration = SECOND / i64::from(fps);
 
-        let sent;
-        match &picture.processor {
+        // The graphics card converts the picture if it can.
+        let converted = match &shown.processor {
             Some(processor) => {
-                let converted = texture(
+                let result = texture(
                     &gpu.device,
                     size,
                     DXGI_FORMAT_NV12,
@@ -505,10 +570,26 @@ pub fn record(
                     D3D11_BIND_RENDER_TARGET.0 as u32,
                     0,
                 )
-                .map_err(failed)?;
-                processor
-                    .convert(&picture.latest, &converted)
-                    .map_err(failed)?;
+                .and_then(|made| processor.convert(&shown.latest, &made).map(|()| made));
+                match result {
+                    Ok(made) => Some(made),
+                    Err(err) => {
+                        note(format!("converting on the graphics card failed: {err}"));
+                        by_hand = true;
+                        shown.processor = None;
+                        // It was made for the other kind of picture.
+                        staging = None;
+                        None
+                    }
+                }
+            }
+            None => None,
+        };
+        let picture = &*shown;
+
+        let sent;
+        match converted {
+            Some(converted) => {
                 if encoder.direct {
                     sent =
                         encoder.encode(Input::Texture(&converted), stamp, duration, &mut packets);
@@ -572,7 +653,10 @@ pub fn record(
             Ok(()) => {}
             // A graphics card encoder that fails to get going is not the end.
             Err(err) if encoder.hardware && !described => {
-                eprintln!("{} failed: {err}; using the processor", encoder.name);
+                note(format!(
+                    "{} failed: {err}; using the processor",
+                    encoder.name
+                ));
                 encoder = open(true)?;
                 first_input = None;
                 continue;
@@ -583,6 +667,10 @@ pub fn record(
 
         if !packets.is_empty() && !described {
             described = true;
+            note(format!(
+                "recording {}x{} with {} (direct: {})",
+                size.0, size.1, encoder.name, encoder.direct
+            ));
             lock(report).video = Some(Encoding {
                 width: size.0,
                 height: size.1,
@@ -598,7 +686,10 @@ pub fn record(
             && encoder.hardware
             && first_input.is_some_and(|since| time - since > FIRST_PICTURE_WITHIN)
         {
-            eprintln!("{} produced nothing; using the processor", encoder.name);
+            note(format!(
+                "{} produced nothing; using the processor",
+                encoder.name
+            ));
             encoder = open(true)?;
             first_input = None;
         }
@@ -614,5 +705,5 @@ pub fn record(
             }
         }
     }
-    Ok(())
+    Ok(Outcome::Done)
 }

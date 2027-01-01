@@ -1,6 +1,6 @@
 //! Finding games in ordinary folders, and working out which file starts one.
 //!
-//! Nothing found here is ever started by Galideck on its own: a file has to be
+//! Nothing found here is ever started by Radium on its own: a file has to be
 //! in the library, and Play has to be pressed.
 
 use std::path::{Path, PathBuf};
@@ -213,6 +213,8 @@ pub fn is_junk(path: &Path) -> bool {
     JUNK_STARTS.iter().any(|junk| stem.starts_with(junk))
         || JUNK_CONTAINS.iter().any(|junk| stem.contains(junk))
         || LAUNCHERS.contains(&stem.as_str())
+        // Not by name: there are games called Radium too.
+        || std::env::current_exe().is_ok_and(|me| me == path)
 }
 
 fn is_skipped(folder: &Path) -> bool {

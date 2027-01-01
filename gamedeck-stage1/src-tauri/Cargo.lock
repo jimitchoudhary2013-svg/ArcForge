@@ -1233,7 +1233,7 @@ dependencies = [
 
 [[package]]
 name = "gamedeck"
-version = "0.6.2"
+version = "1.2.32+7"
 dependencies = [
  "base64 0.23.1",
  "dunce",
@@ -1257,6 +1257,7 @@ dependencies = [
  "walkdir 3.1.1",
  "windows",
  "windows-sys 0.101.0",
+ "windows-version",
  "winreg",
 ]
 

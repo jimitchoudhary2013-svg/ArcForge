@@ -13,9 +13,9 @@ if (!process.env.GITHUB_ACTIONS) throw new Error("Only for GitHub Actions.");
 const [installer, pictures, older] = process.argv.slice(2);
 mkdirSync(pictures, { recursive: true });
 
-const NEW = join(process.env.LOCALAPPDATA, "Galideck", "Galideck.exe");
-/** What Galideck was called until 0.4.0. */
-const OLD = join(process.env.LOCALAPPDATA, "ARCFORGE", "ARCFORGE.exe");
+const NEW = join(process.env.LOCALAPPDATA, "Radium", "Radium.exe");
+/** What Radium was called until 0.6.1. */
+const OLD = join(process.env.LOCALAPPDATA, "Galideck", "Galideck.exe");
 let exe = NEW;
 const DATA = join(process.env.APPDATA, "dev.gamedeck.app");
 const PORT = 9333;
@@ -79,7 +79,7 @@ async function open(...args) {
     app = await Window.open(PORT);
   } catch (err) {
     desktop("not-opened");
-    console.log(powershell("Get-CimInstance Win32_Process -Filter \"Name like '%webview2%' or Name = 'ARCFORGE.exe' or Name = 'Galideck.exe'\" | ForEach-Object { $_.CommandLine }"));
+    console.log(powershell("Get-CimInstance Win32_Process -Filter \"Name like '%webview2%' or Name = 'Galideck.exe' or Name = 'Radium.exe'\" | ForEach-Object { $_.CommandLine }"));
     console.log(` FAIL  ${err.message}`);
     process.exit(1);
   }
@@ -88,7 +88,7 @@ async function open(...args) {
 // Lets the test press buttons inside the window. As administrator, which is what
 // these machines run everything as, WebView2 only takes this from here.
 powershell(`New-Item -Force 'HKLM:\\Software\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArguments' | Out-Null
-  'ARCFORGE.exe', 'Galideck.exe' | ForEach-Object {
+  'Galideck.exe', 'Radium.exe' | ForEach-Object {
     Set-ItemProperty 'HKLM:\\Software\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArguments' $_ '--remote-debugging-port=${PORT}' }`);
 
 // Edge would show its own welcome instead of the page.
@@ -103,7 +103,7 @@ appendFileSync(HOSTS, ["store.steampowered.com", "store-site-backend-static.ak.e
 
 async function quit() {
   app.command("quit_now").catch(() => {});
-  await until("the app to close", () => !running("ARCFORGE") && !running("Galideck"), 20);
+  await until("the app to close", () => !running("Galideck") && !running("Radium"), 20);
   app.close();
   app = undefined;
 }
@@ -137,7 +137,7 @@ const offered = async () => JSON.parse((await sunshine("/api/apps")).body).apps;
 // ---------------------------------------------------------------- installing
 
 if (older) {
-  await step("ARCFORGE, from before the new name, with a game in it", async () => {
+  await step("Galideck, from before the new name, with a game in it", async () => {
     install(older);
     exe = OLD;
     await open();
@@ -155,11 +155,13 @@ await step("Installing", async () => {
   install(installer);
   check("the app is there", existsSync(NEW));
   if (older) {
-    check("ARCFORGE is gone", !existsSync(OLD));
-    check("it is no longer in Windows' list of apps", powershell("(Test-Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\ARCFORGE')") === "False");
-    const moved = startsAtSignIn("Galideck");
-    check("it still starts with Windows, under its new name", moved.includes("Galideck.exe") && moved.includes("--hidden") && startsAtSignIn("ARCFORGE") === "", [moved, startsAtSignIn("ARCFORGE")]);
+    check("Galideck is gone", !existsSync(OLD));
+    check("it is no longer in Windows' list of apps", powershell("(Test-Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Galideck')") === "False");
+    const moved = startsAtSignIn("Radium");
+    check("it still starts with Windows, under its new name", moved.includes("Radium.exe") && moved.includes("--hidden") && startsAtSignIn("Galideck") === "", [moved, startsAtSignIn("Galideck")]);
   }
+  const listed = powershell(`(Get-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Radium').DisplayVersion`);
+  check("Windows lists it as 1.2.32.7", listed === "1.2.32.7", listed);
   const version = powershell(`(Get-Item '${NEW}').VersionInfo.ProductVersion`);
   console.log(`       version ${version}, ${Math.round(statSync(installer).size / 1e5) / 10} MB installer`);
   await open();
@@ -173,17 +175,17 @@ await step("Installing", async () => {
 // Credential Manager.
 await step("The sign-in screen, once, by itself", async () => {
   if (older) {
-    // ARCFORGE already offered it, and Galideck remembers that.
+    // Galideck already offered it, and Radium remembers that.
     await sleep(4000);
     check("it doesn't ask again after the update", !(await app.text()).includes("Put your name on it"), await app.text());
-    await app.press("Sign in to Galideck");
+    await app.press("Sign in to Radium");
   }
   await app.says("Put your name on it", 30);
   await sleep(1500);
   await app.picture(join(pictures, "0a-sign-in.png"));
   await app.press("Continue with Google");
   await app.says("Over to your browser", 15);
-  const doors = () => powershell(`(Get-NetTCPConnection -State Listen -OwningProcess (Get-Process Galideck).Id -ErrorAction SilentlyContinue).LocalAddress`).split(/\s+/).filter(Boolean);
+  const doors = () => powershell(`(Get-NetTCPConnection -State Listen -OwningProcess (Get-Process Radium).Id -ErrorAction SilentlyContinue).LocalAddress`).split(/\s+/).filter(Boolean);
   const listening = doors();
   check("only this PC can reach the way back", listening.length > 0 && listening.every((one) => ["127.0.0.1", "::1"].includes(one)), listening);
   await until("a browser", () => running("msedge") || running("chrome") || running("firefox"), 30);
@@ -375,7 +377,7 @@ await step("Discover without the stores", async () => {
 await step("Starting with Windows", async () => {
   await app.press("Settings");
   // For everyone when the app runs as administrator, as it does here.
-  const entry = () => startsAtSignIn("Galideck");
+  const entry = () => startsAtSignIn("Radium");
   // Still on from the older version, which is worth seeing too.
   if (entry() === "") await app.press("Start with Windows");
   await until("the entry", () => entry().includes("--hidden"), 10);
@@ -543,14 +545,14 @@ await step("Steam is uninstalled", async () => {
 
 // ---------------------------------------------------------------------- clips
 
-const CLIPS = join(process.env.USERPROFILE, "Videos", "Galideck");
+const CLIPS = join(process.env.USERPROFILE, "Videos", "Radium");
 const clipFiles = () => (existsSync(CLIPS) ? readdirSync(CLIPS).filter((f) => f.endsWith(".mp4")) : []);
-/** Alt+F10, pressed the way a keyboard does it, to whatever window is in front. */
+/** Alt+C, pressed the way a keyboard does it, to whatever window is in front. */
 const saveKey = () =>
   powershell(`Add-Type -Namespace Test -Name Keys -MemberDefinition '[DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, System.UIntPtr extra);'
-    [Test.Keys]::keybd_event(0x12, 0, 0, [UIntPtr]::Zero); [Test.Keys]::keybd_event(0x79, 0, 0, [UIntPtr]::Zero)
+    [Test.Keys]::keybd_event(0x12, 0, 0, [UIntPtr]::Zero); [Test.Keys]::keybd_event(0x43, 0, 0, [UIntPtr]::Zero)
     Start-Sleep -Milliseconds 80
-    [Test.Keys]::keybd_event(0x79, 0, 2, [UIntPtr]::Zero); [Test.Keys]::keybd_event(0x12, 0, 2, [UIntPtr]::Zero)`);
+    [Test.Keys]::keybd_event(0x43, 0, 2, [UIntPtr]::Zero); [Test.Keys]::keybd_event(0x12, 0, 2, [UIntPtr]::Zero)`);
 const ffmpeg = (program, ...args) => execFileSync(program, args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1 << 26 });
 
 await step("Recording a clip of a game", async () => {
@@ -565,14 +567,14 @@ await step("Recording a clip of a game", async () => {
   const off = await app.command("clips_overview");
   check("nothing is recorded until it is turned on", off.settings.on === false && off.status.state === "off", off.status);
   await app.press("Turn on Clips");
-  await app.says("Start a game from Galideck", 10);
+  await app.says("Play any game from your library", 10);
   // Short and small, because this machine has no graphics card.
   await app.command("clips_change_settings", { settings: { ...off.settings, on: true, seconds: 15, height: 720, fps: 30 } });
   await app.press("Library");
   await app.press(`Play ${title}`);
   await until("the game", () => running("ColourWheel"), 20);
   await app.press("Clips");
-  await app.says("Ready: press Alt+F10", 40);
+  await app.says("Ready: press Alt+C", 40);
   const status = (await app.command("clips_overview")).status;
   console.log(`       ${JSON.stringify(status)}`);
   await sleep(22000);
@@ -617,12 +619,55 @@ await step("Watching, renaming and deleting it", async () => {
   await until("the file to go", () => clipFiles().length === 0, 10);
   check("it is off the list", (await app.command("clips_overview")).clips.length === 0);
   powershell("Stop-Process -Name ColourWheel");
-  // Not only the window: Galideck has to have seen that the game is over.
-  await app.says("Clips are on. Start a game from Galideck", 60);
+  // Not only the window: Radium has to have seen that the game is over.
+  await app.says("Clips are on. Play any game from your library", 60);
   saveKey();
   await sleep(3000);
   check("the key does nothing without a game", clipFiles().length === 0, clipFiles());
   const now = (await app.command("clips_overview")).settings;
+  await app.command("clips_change_settings", { settings: { ...now, on: false } });
+});
+
+await step("A game started somewhere else, with the key taken by another program", async () => {
+  const now = (await app.command("clips_overview")).settings;
+  await app.command("clips_change_settings", { settings: { ...now, on: true } });
+  // What NVIDIA's recorder does to Alt+F10.
+  const rival = spawn("powershell", ["-NoProfile", "-Command", `Add-Type -Namespace Test -Name Taker -MemberDefinition '[DllImport("user32.dll")] public static extern bool RegisterHotKey(System.IntPtr window, int id, uint modifiers, uint key);'
+    "taken: $([Test.Taker]::RegisterHotKey([IntPtr]::Zero, 7, 1, 0x43))"; Start-Sleep 180`]);
+  let said = "";
+  rival.stdout.on("data", (part) => (said += part));
+  await until("the other program to take the key", () => said.includes("taken: True"), 40);
+  powershell(`Start-Process 'C:\\By Hand\\Colour Wheel\\ColourWheel.exe'`);
+  await until("the game", () => running("ColourWheel"), 20);
+  const bringForward = () => powershell(`Add-Type -Namespace Test -Name Front -MemberDefinition '
+      [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
+      [DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, System.UIntPtr extra);'
+    $game = Get-Process ColourWheel
+    [Test.Front]::keybd_event(0x12, 0, 0, [UIntPtr]::Zero); [Test.Front]::keybd_event(0x12, 0, 2, [UIntPtr]::Zero)
+    [Test.Front]::SetForegroundWindow($game.MainWindowHandle)`);
+  await sleep(2000);
+  console.log(`       brought to the front: ${bringForward()}`);
+  await app.press("Clips");
+  await app.says("Ready: press Alt+C", 40);
+  await app.says("Another program uses Alt+C too", 10);
+  await sleep(6000);
+  saveKey();
+  await until("the clip", () => clipFiles().length === 1, 20);
+  check("one press makes one clip", clipFiles().length === 1, clipFiles());
+  await sleep(1500);
+  await app.press("Save a clip now");
+  await until("the clip from the button", () => clipFiles().length === 2, 20);
+  await app.picture(join(pictures, "14b-started-elsewhere.png"));
+  await app.press("Show the report");
+  await until("the report", () => app.run(`document.querySelector('[role="dialog"] textarea')?.value.includes("Encoders:")`), 15);
+  const report = await app.command("clips_report");
+  console.log(report.split("\n").map((line) => `       | ${line}`).join("\n"));
+  check("the report says what happened", /key pressed/.test(report) && /button pressed/.test(report) && /recording \d+x\d+/.test(report) && report.includes("Radium 1.2.32.7"), report);
+  await app.picture(join(pictures, "14c-report.png"));
+  await app.press("Close");
+  powershell("Stop-Process -Name ColourWheel");
+  rival.kill();
+  for (const clip of (await app.command("clips_overview")).clips) await app.command("clip_delete", { id: clip.id });
   await app.command("clips_change_settings", { settings: { ...now, on: false } });
 });
 
@@ -655,12 +700,12 @@ await step("Starting hidden, the way Windows does it", async () => {
     powershell(`Add-Type -Namespace Test -Name User -MemberDefinition '
       [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string kind, string title);
       [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);'
-      [Test.User]::IsWindowVisible([Test.User]::FindWindow([NullString]::Value, "Galideck"))`) === "True";
+      [Test.User]::IsWindowVisible([Test.User]::FindWindow([NullString]::Value, "Radium"))`) === "True";
   check("no window is open", !isVisible());
   // A second start only brings the first one to the front.
   spawn(exe, [], { detached: true, stdio: "ignore" }).unref();
   await until("the window", isVisible, 15);
-  check("there is still one of it", powershell("@(Get-Process Galideck).Count") === "1");
+  check("there is still one of it", powershell("@(Get-Process Radium).Count") === "1");
   check("the library is unchanged", Boolean(await until("the games", () => find("Fathom"))));
 });
 

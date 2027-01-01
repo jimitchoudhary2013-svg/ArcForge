@@ -182,9 +182,7 @@ fn read_page(json: &Value, app_id: &str) -> Result<Page, String> {
         .filter_map(Value::as_i64)
         .any(|id| ADULTS_ONLY.contains(&id));
     if adults {
-        return Err(
-            "Steam marks this one as adults only, so Galideck doesn't show it.".to_string(),
-        );
+        return Err("Steam marks this one as adults only, so Radium doesn't show it.".to_string());
     }
     let price = &data["price_overview"];
     Ok(Page {

@@ -1,4 +1,4 @@
-//! Galideck Clips: while a game runs, the last few seconds are kept ready, and
+//! Radium Clips: while a game runs, the last few seconds are kept ready, and
 //! a key press saves them. Everything stays on this PC.
 
 // Elsewhere there is nothing to record with, only the parts that can be tested.
@@ -20,15 +20,17 @@ mod other;
 #[cfg(not(windows))]
 use other as platform;
 
+use crate::queries::imports;
 use crate::state::AppState;
 use crate::util::now_unix;
 use library::{Clip, Library};
 use serde::Serialize;
 pub use settings::Settings;
-use std::collections::HashSet;
+use std::collections::{HashSet, VecDeque};
 use std::fs;
 use std::io::BufWriter;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager};
@@ -42,6 +44,25 @@ pub fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+static NOTES: Mutex<VecDeque<String>> = Mutex::new(VecDeque::new());
+
+/// Remembers what the recorder did, for the report a person can copy when
+/// clips don't work. Kept in memory only; nothing is sent anywhere.
+pub fn note(text: impl Into<String>) {
+    let text = text.into();
+    eprintln!("clips: {text}");
+    let mut notes = lock(&NOTES);
+    let line = format!("{}  {text}", platform::local_stamp());
+    // The same thing over and over would push out what led up to it.
+    if notes.back().is_some_and(|last| last.ends_with(&text)) {
+        return;
+    }
+    if notes.len() >= 80 {
+        notes.pop_front();
+    }
+    notes.push_back(line);
 }
 
 /// What the recorder ended up using.
@@ -105,6 +126,8 @@ pub struct Clips {
     live: Mutex<Live>,
     library: Mutex<Library>,
     default_folder: PathBuf,
+    /// The button in the window was pressed.
+    asked: AtomicBool,
 }
 
 impl Clips {
@@ -112,6 +135,7 @@ impl Clips {
         let settings = saved
             .and_then(|text| serde_json::from_str::<Settings>(&text).ok())
             .filter(|settings| settings.check().is_ok())
+            .map(Settings::brought_up_to_date)
             .unwrap_or_default();
         Self {
             live: Mutex::new(Live {
@@ -121,7 +145,8 @@ impl Clips {
             library: Mutex::new(Library::open(data_dir.join("clips.json"))),
             default_folder: videos
                 .unwrap_or_else(|| data_dir.to_path_buf())
-                .join("Galideck"),
+                .join("Radium"),
+            asked: AtomicBool::new(false),
         }
     }
 
@@ -142,6 +167,7 @@ impl Clips {
             changed
         };
         if changed {
+            note(format!("{:?}", lock(&self.live).status));
             let _ = app.emit("clips-changed", ());
         }
     }
@@ -150,15 +176,19 @@ impl Clips {
 struct Session {
     game_id: i64,
     game: String,
+    window: platform::Window,
     recorder: platform::Recorder,
     ring: SharedRing,
     settings: Settings,
 }
 
+#[derive(Clone)]
 struct Game {
     id: i64,
     title: String,
     pids: HashSet<u32>,
+    /// Set for a game that was not started from here.
+    window: Option<platform::Window>,
 }
 
 /// The game being played now. Finding its processes means listing every one
@@ -178,10 +208,40 @@ fn current_game(app: &AppHandle, with_processes: bool) -> Option<Game> {
         } else {
             HashSet::new()
         },
+        window: None,
     })
 }
 
-/// Lives on its own thread for as long as Galideck does.
+/// A game from the library that is in front but was started some other way,
+/// like straight from Steam.
+fn game_in_front(app: &AppHandle, no_game: &mut Option<(u32, Instant)>) -> Option<Game> {
+    const ASK_AGAIN_AFTER: Duration = Duration::from_secs(5);
+    let front = platform::front_window()?;
+    // Most of the day this is a browser; no need to keep looking it up.
+    if no_game.is_some_and(|(pid, when)| pid == front.pid && when.elapsed() < ASK_AGAIN_AFTER) {
+        return None;
+    }
+    *no_game = Some((front.pid, Instant::now()));
+    let state = app.state::<AppState>();
+    let owner = tauri::async_runtime::block_on(imports::game_of_program(
+        &state.pool,
+        &front.program.to_string_lossy(),
+    ))
+    .ok()??;
+    // A searched folder can hold programs that are no game at all, so those
+    // have to look like one.
+    if owner.source == "scan" && !platform::fills_screen(front.window) {
+        return None;
+    }
+    Some(Game {
+        id: owner.id,
+        title: owner.title,
+        pids: HashSet::from([front.pid]),
+        window: Some(front.window),
+    })
+}
+
+/// Lives on its own thread for as long as Radium does.
 pub fn run(app: AppHandle, clips: Arc<Clips>) {
     if !platform::SUPPORTED {
         return;
@@ -190,21 +250,31 @@ pub fn run(app: AppHandle, clips: Arc<Clips>) {
         const TICK: Duration = Duration::from_millis(40);
         const LOOK_EVERY: Duration = Duration::from_millis(750);
         const RETRY_AFTER: Duration = Duration::from_secs(10);
+        /// How often to check that the window being recorded is still the one.
+        const WINDOW_EVERY: Duration = Duration::from_secs(4);
 
         let mut session: Option<Session> = None;
         let mut hotkey: Option<(String, platform::Hotkey)> = None;
         let mut looked = Instant::now() - LOOK_EVERY;
         let mut failed: Option<(i64, Instant, Settings)> = None;
+        let mut outside: Option<Game> = None;
+        let mut no_game = None;
+        let mut window_checked = Instant::now();
 
         loop {
             std::thread::sleep(TICK);
 
-            if let Some((_, key)) = hotkey.as_mut() {
-                if key.pressed() {
-                    match session.as_ref() {
-                        Some(session) => save(&app, &clips, session),
-                        None => platform::confirm(false),
-                    }
+            let pressed = hotkey.as_mut().is_some_and(|(_, key)| key.pressed());
+            let asked = clips.asked.swap(false, Ordering::SeqCst);
+            if pressed || asked {
+                note(if pressed {
+                    "key pressed"
+                } else {
+                    "button pressed"
+                });
+                match session.as_ref() {
+                    Some(session) => save(&app, &clips, session),
+                    None => nothing_to_save(&app),
                 }
             }
             if looked.elapsed() < LOOK_EVERY {
@@ -214,8 +284,26 @@ pub fn run(app: AppHandle, clips: Arc<Clips>) {
 
             let settings = lock(&clips.live).settings.clone();
             let game = if settings.on {
-                current_game(&app, session.is_none())
+                let check_window = session.is_none() || window_checked.elapsed() > WINDOW_EVERY;
+                match current_game(&app, check_window) {
+                    Some(game) => {
+                        outside = None;
+                        Some(game)
+                    }
+                    None => {
+                        // Going to another window for a moment is not the end.
+                        if !outside
+                            .as_ref()
+                            .and_then(|game| game.window)
+                            .is_some_and(platform::exists)
+                        {
+                            outside = game_in_front(&app, &mut no_game);
+                        }
+                        outside.clone()
+                    }
+                }
             } else {
+                outside = None;
                 None
             };
 
@@ -227,7 +315,13 @@ pub fn run(app: AppHandle, clips: Arc<Clips>) {
                     drop(hotkey.take());
                     hotkey = platform::Hotkey::register(&settings.hotkey)
                         .map(|key| (settings.hotkey.clone(), key));
-                    let taken = hotkey.is_none();
+                    let taken = hotkey.as_ref().is_some_and(|(_, key)| key.shared());
+                    if taken {
+                        note(format!(
+                            "{} also belongs to another program",
+                            settings.hotkey
+                        ));
+                    }
                     if lock(&clips.live).hotkey_taken != taken {
                         lock(&clips.live).hotkey_taken = taken;
                         let _ = app.emit("clips-changed", ());
@@ -261,6 +355,17 @@ pub fn run(app: AppHandle, clips: Arc<Clips>) {
 
             if let Some(running) = session.as_ref() {
                 match running.recorder.ended() {
+                    None if !game.pids.is_empty()
+                        && window_checked.elapsed() > WINDOW_EVERY
+                        && {
+                            window_checked = Instant::now();
+                            platform::better_window(running.window, &game.pids)
+                        } =>
+                    {
+                        // A launcher's window came first; the game is here now.
+                        note("the game opened a larger window");
+                        session = None;
+                    }
                     None => {
                         if let Some(encoding) = running.recorder.encoding() {
                             clips.set_status(
@@ -280,7 +385,7 @@ pub fn run(app: AppHandle, clips: Arc<Clips>) {
                     }
                     Some(Ended::LookAgain) => session = None,
                     Some(Ended::Failed(message)) => {
-                        eprintln!("recording stopped: {message}");
+                        note(format!("recording stopped: {message}"));
                         failed = Some((game.id, Instant::now(), settings.clone()));
                         session = None;
                         clips.set_status(&app, Status::Problem { message });
@@ -294,7 +399,8 @@ pub fn run(app: AppHandle, clips: Arc<Clips>) {
             }) {
                 continue;
             }
-            let Some(window) = platform::find_window(&game.pids) else {
+            let found = platform::find_window(&game.pids).or(game.window);
+            let Some(window) = found else {
                 clips.set_status(&app, Status::Starting { game: game.title });
                 continue;
             };
@@ -302,6 +408,7 @@ pub fn run(app: AppHandle, clips: Arc<Clips>) {
             match platform::Recorder::start(window, &settings, ring.clone()) {
                 Ok(recorder) => {
                     failed = None;
+                    window_checked = Instant::now();
                     clips.set_status(
                         &app,
                         Status::Starting {
@@ -311,13 +418,14 @@ pub fn run(app: AppHandle, clips: Arc<Clips>) {
                     session = Some(Session {
                         game_id: game.id,
                         game: game.title,
+                        window,
                         recorder,
                         ring,
                         settings,
                     });
                 }
                 Err(message) => {
-                    eprintln!("could not record: {message}");
+                    note(format!("could not record: {message}"));
                     failed = Some((game.id, Instant::now(), settings));
                     clips.set_status(&app, Status::Problem { message });
                 }
@@ -326,11 +434,19 @@ pub fn run(app: AppHandle, clips: Arc<Clips>) {
     });
 }
 
+fn nothing_to_save(app: &AppHandle) {
+    platform::confirm(false);
+    let _ = app.emit(
+        "clip-failed",
+        "Nothing is being recorded yet, so there is no clip to save. The Clips page says what it is waiting for.",
+    );
+}
+
 /// Takes a copy of the buffer and writes it out on another thread, so neither
 /// the game nor the recording waits for the disk.
 fn save(app: &AppHandle, clips: &Arc<Clips>, session: &Session) {
     let Some(encoding) = session.recorder.encoding() else {
-        platform::confirm(false);
+        nothing_to_save(app);
         return;
     };
     let (mut frames, mut sounds) = lock(&session.ring).snapshot();
@@ -353,11 +469,16 @@ fn save(app: &AppHandle, clips: &Arc<Clips>, session: &Session) {
     std::thread::spawn(move || {
         match write_clip(&clips, &game, limit, &encoding, &frames, &sounds) {
             Ok(clip) => {
+                note(format!(
+                    "saved {:.1} seconds, {} bytes",
+                    clip.seconds, clip.size
+                ));
                 platform::confirm(true);
                 let _ = app.emit("clip-saved", clip);
                 let _ = app.emit("clips-changed", ());
             }
             Err(message) => {
+                note(format!("not saved: {message}"));
                 platform::confirm(false);
                 let _ = app.emit("clip-failed", message);
             }

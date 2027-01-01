@@ -3,10 +3,10 @@
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
-/// Written into the entries Galideck makes, so it can recognise them later.
+/// Written into the entries Radium makes, so it can recognise them later.
 /// Sunshine keeps fields it does not know.
 const OWNER: &str = "gamedeck-id";
-/// What the entry looked like when Galideck wrote it. If it looks different
+/// What the entry looked like when Radium wrote it. If it looks different
 /// now, somebody changed it on purpose and it is left alone.
 const WRITTEN: &str = "gamedeck-written";
 
@@ -165,7 +165,7 @@ pub fn plan(apps: &[Value], wanted: &[Wanted]) -> Vec<Change> {
     changes
 }
 
-/// Saves one of Galideck's own entries as it already is. Sunshine reads its whole
+/// Saves one of Radium's own entries as it already is. Sunshine reads its whole
 /// list again after any save, which spares older versions a restart.
 pub fn save_again(apps: &[Value]) -> Option<Change> {
     let index = apps.iter().position(|entry| owner(entry).is_some())?;

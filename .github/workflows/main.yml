@@ -78,10 +78,14 @@ jobs:
 
       - run: pnpm tauri build
 
+      # Tauri writes the fourth number with a plus sign.
+      - name: Tidy the file name
+        run: Get-ChildItem src-tauri/target/release/bundle/nsis/*-setup.exe | Rename-Item -NewName { $_.Name.Replace("+", ".") }
+
       - name: Upload installer
         uses: actions/upload-artifact@v4
         with:
-          name: Galideck-windows-installer
+          name: Radium-windows-installer
           path: gamedeck-stage1/src-tauri/target/release/bundle/nsis/*-setup.exe
           if-no-files-found: error
 
@@ -105,15 +109,15 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
-          name: Galideck-windows-installer
+          name: Radium-windows-installer
           path: gamedeck-stage1/new
 
-      # Whoever has ARCFORGE 0.4.0 has to end up with Galideck and all their games.
-      - name: Get ARCFORGE 0.4.0 to update from
+      # Whoever has Galideck 0.6.1 has to end up with Radium and all their games.
+      - name: Get Galideck 0.6.1 to update from
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh run download 52481646690 --name ARCFORGE-windows-installer --dir old
+        run: gh run download 52754199614 --name Galideck-windows-installer --dir old
 
       - name: Install Sunshine
         continue-on-error: true
