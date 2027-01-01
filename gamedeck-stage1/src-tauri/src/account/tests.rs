@@ -494,8 +494,7 @@ async fn a_friend_can_be_called() {
             .unwrap()
             .heard
             .iter()
-            .filter(|said| said["event"] == event && said["topic"] == *topic)
-            .next_back()
+            .rfind(|said| said["event"] == event && said["topic"] == *topic)
             .cloned()
     };
     let (own, chat) = (format!("user:{ME}"), format!("chat:{CHAT}"));

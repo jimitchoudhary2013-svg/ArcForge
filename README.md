@@ -21,6 +21,7 @@ That's it. If you have Galideck, ARCFORGE or GameDeck, this replaces it and keep
 - **Installs through the real stores.** For Steam games it asks Steam, then shows the progress Steam itself writes down. Epic and GOG open their own page. You need your own account and, for paid games, your own copy.
 - **Puts your games on your TV or phone.** If you have [Sunshine](https://github.com/LizardByte/Sunshine), open **Play on your TV** and turn on one switch. Your games then show up in [Moonlight](https://moonlight-stream.org) with their covers.
 - **Keeps your best moments.** Turn on **Clips**, and while a game from your library runs, Radium keeps the last 15 to 120 seconds ready. Press Alt+C to save them as a video on your PC. Nothing is uploaded.
+- **Lets you talk to friends.** Add friends by their Radium username and call them while you play. Your voice goes straight to their PC. Needs a sign-in.
 - **Counts how long you really play**, even if you close Radium in the middle of a game.
 - **Looks after the shelf.** Favourites, tags, search, and your own covers: drop a picture on a game. Dark and light.
 - **Has a place for your name.** Sign in with Google to choose a username and picture. It is optional, and everything else works without it.

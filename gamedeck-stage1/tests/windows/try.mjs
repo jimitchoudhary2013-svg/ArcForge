@@ -24,6 +24,7 @@ const SUNSHINE = "C:\\Program Files\\Sunshine";
 const LOGIN = { user: "tester", password: "only for this test 1$" };
 
 let failures = 0;
+const VERSION = JSON.parse(readFileSync("package.json", "utf8")).version.replace("+", ".");
 function check(what, ok, seen) {
   console.log(`${ok ? "  ok  " : " FAIL "} ${what}${ok ? "" : `\n        saw: ${JSON.stringify(seen)}`}`);
   if (!ok) failures += 1;
@@ -89,7 +90,7 @@ async function open(...args) {
 // these machines run everything as, WebView2 only takes this from here.
 powershell(`New-Item -Force 'HKLM:\\Software\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArguments' | Out-Null
   'Galideck.exe', 'Radium.exe' | ForEach-Object {
-    Set-ItemProperty 'HKLM:\\Software\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArguments' $_ '--remote-debugging-port=${PORT}' }`);
+    Set-ItemProperty 'HKLM:\\Software\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArguments' $_ '--remote-debugging-port=${PORT} --use-fake-device-for-media-stream --autoplay-policy=no-user-gesture-required' }`);
 
 // Edge would show its own welcome instead of the page.
 powershell(`if (!(Test-Path 'HKLM:\\Software\\Policies\\Microsoft\\Edge')) { New-Item 'HKLM:\\Software\\Policies\\Microsoft\\Edge' | Out-Null }
@@ -161,7 +162,7 @@ await step("Installing", async () => {
     check("it still starts with Windows, under its new name", moved.includes("Radium.exe") && moved.includes("--hidden") && startsAtSignIn("Galideck") === "", [moved, startsAtSignIn("Galideck")]);
   }
   const listed = powershell(`(Get-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Radium').DisplayVersion`);
-  check("Windows lists it as 1.2.32.7", listed === "1.2.32.7", listed);
+  check(`Windows lists it as ${VERSION}`, listed === VERSION, listed);
   const version = powershell(`(Get-Item '${NEW}').VersionInfo.ProductVersion`);
   console.log(`       version ${version}, ${Math.round(statSync(installer).size / 1e5) / 10} MB installer`);
   await open();
@@ -662,7 +663,7 @@ await step("A game started somewhere else, with the key taken by another program
   await until("the report", () => app.run(`document.querySelector('[role="dialog"] textarea')?.value.includes("Encoders:")`), 15);
   const report = await app.command("clips_report");
   console.log(report.split("\n").map((line) => `       | ${line}`).join("\n"));
-  check("the report says what happened", /key pressed/.test(report) && /button pressed/.test(report) && /recording \d+x\d+/.test(report) && report.includes("Radium 1.2.32.7"), report);
+  check("the report says what happened", /key pressed/.test(report) && /button pressed/.test(report) && /recording \d+x\d+/.test(report) && report.includes(`Radium ${VERSION}`), report);
   await app.picture(join(pictures, "14c-report.png"));
   await app.press("Close");
   powershell("Stop-Process -Name ColourWheel");
@@ -690,6 +691,40 @@ await step("Removing a folder and everything it added", async () => {
   await until("them to go", async () => !(await titles()).some((t) => added.includes(t)), 20);
   check("every other game stayed", JSON.stringify(await titles()) === JSON.stringify(before), await titles());
   check("the files are still on the disk", powershell(`Test-Path 'C:\\Many Programs\\Alpha Tool\\Alpha Tool.exe'`) === "True");
+});
+
+// Nobody can sign in here, so there is no friend to call. What has to be true of
+// this PC and this window for a call is, and tests/two-people.py does the rest.
+await step("What a call needs", async () => {
+  await app.press("Friends");
+  await app.says("Sign in to add friends", 10);
+  await app.picture(join(pictures, "17-friends-signed-out.png"));
+  const may = await app.run(`navigator.permissions.query({ name: "microphone" }).then((p) => p.state)`);
+  check("the window may ask for the microphone", (await app.run("isSecureContext")) && may !== "denied", may);
+  app.run(`void navigator.mediaDevices.getUserMedia({ audio: true }).then(() => (window.asked = "yes"), (e) => (window.asked = e.name))`).catch(() => {});
+  await sleep(4000);
+  desktop("18-microphone-question");
+  console.log(`       without an answer: ${await app.run("String(window.asked)")}`);
+  await app.send("Browser.grantPermissions", { permissions: ["audioCapture"] });
+  const heard = await app.run(`(async () => {
+    const mic = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const [a, b] = [new RTCPeerConnection(), new RTCPeerConnection()];
+    a.onicecandidate = (e) => e.candidate && b.addIceCandidate(e.candidate);
+    b.onicecandidate = (e) => e.candidate && a.addIceCandidate(e.candidate);
+    mic.getTracks().forEach((t) => a.addTrack(t, mic));
+    await a.setLocalDescription(await a.createOffer());
+    await b.setRemoteDescription(a.localDescription);
+    await b.setLocalDescription(await b.createAnswer());
+    await a.setRemoteDescription(b.localDescription);
+    await new Promise((r) => setTimeout(r, 5000));
+    let energy = 0;
+    (await b.getStats()).forEach((s) => { if (s.type === "inbound-rtp") energy = s.totalAudioEnergy; });
+    mic.getTracks().forEach((t) => t.stop());
+    const state = b.connectionState;
+    a.close(); b.close();
+    return { state, energy };
+  })()`);
+  check("sound gets from one end of a call to the other", heard.state === "connected" && heard.energy > 0.001, heard);
 });
 
 await step("Starting hidden, the way Windows does it", async () => {

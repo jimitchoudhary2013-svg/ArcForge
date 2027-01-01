@@ -1239,7 +1239,7 @@ dependencies = [
 
 [[package]]
 name = "gamedeck"
-version = "1.2.32+7"
+version = "1.2.33+0"
 dependencies = [
  "base64 0.23.1",
  "dunce",
