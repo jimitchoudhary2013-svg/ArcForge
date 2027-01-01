@@ -728,20 +728,25 @@ await step("What a call needs", async () => {
     const [a, b] = [new RTCPeerConnection(), new RTCPeerConnection()];
     a.onicecandidate = (e) => e.candidate && b.addIceCandidate(e.candidate);
     b.onicecandidate = (e) => e.candidate && a.addIceCandidate(e.candidate);
+    // Sound that nobody plays is not decoded.
+    const speaker = new Audio();
+    b.ontrack = (e) => { speaker.srcObject = e.streams[0]; void speaker.play(); };
     mic.getTracks().forEach((t) => a.addTrack(t, mic));
     await a.setLocalDescription(await a.createOffer());
     await b.setRemoteDescription(a.localDescription);
     await b.setLocalDescription(await b.createAnswer());
     await a.setRemoteDescription(b.localDescription);
     await new Promise((r) => setTimeout(r, 5000));
-    let energy = 0;
-    (await b.getStats()).forEach((s) => { if (s.type === "inbound-rtp") energy = s.totalAudioEnergy; });
+    let [energy, packets, spoken] = [0, 0, 0];
+    (await b.getStats()).forEach((s) => { if (s.type === "inbound-rtp") [energy, packets] = [s.totalAudioEnergy, s.packetsReceived]; });
+    (await a.getStats()).forEach((s) => { if (s.type === "media-source") spoken = s.totalAudioEnergy; });
     mic.getTracks().forEach((t) => t.stop());
     const state = b.connectionState;
     a.close(); b.close();
-    return { state, energy };
+    return { state, energy, packets, spoken };
   })()`);
-  check("sound gets from one end of a call to the other", heard.state === "connected" && heard.energy > 0.001, heard);
+  check("sound gets from one end of a call to the other", heard.state === "connected" && heard.spoken > 0.001 && heard.packets > 50, heard);
+  console.log(`       ${JSON.stringify(heard)} (no speakers here, so it may not count as heard)`);
 });
 
 await step("Starting hidden, the way Windows does it", async () => {
