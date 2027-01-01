@@ -22,10 +22,10 @@ export function Welcome({ progress, launchers, onChooseFolder, onAddGame, onDisc
       </h1>
       <p className="mt-6 max-w-prose text-[15px] leading-relaxed text-ink-2">
         {progress.running
-          ? "Galideck is reading what your launchers have installed. This takes a few seconds."
+          ? "Radium is reading what your launchers have installed. This takes a few seconds."
           : found.length > 0
             ? "Your launchers are here, but none of them has a game installed. Install one and it shows up by itself."
-            : "Galideck looks for games from Steam, Epic, GOG, Xbox, EA, Ubisoft, Battle.net, Riot, Rockstar, Amazon and itch. None of those launchers is on this PC."}
+            : "Radium looks for games from Steam, Epic, GOG, Xbox, EA, Ubisoft, Battle.net, Riot, Rockstar, Amazon and itch. None of those launchers is on this PC."}
       </p>
 
       {found.length > 0 && (

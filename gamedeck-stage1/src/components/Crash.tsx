@@ -24,7 +24,7 @@ export class Crash extends Component<{ children: ReactNode }, CrashState> {
         <div className="max-w-lg">
           <h1 className="title text-3xl text-ink-1">This page stopped working</h1>
           <p className="mt-3 text-[15px] leading-relaxed text-ink-2">
-            Your games and playtime are safe. If you are playing, Galideck is still counting.
+            Your games and playtime are safe. If you are playing, Radium is still counting.
           </p>
           <button
             type="button"

@@ -13,6 +13,32 @@ pub fn find_window(_: &HashSet<u32>) -> Option<Window> {
     None
 }
 
+pub struct Front {
+    pub window: Window,
+    pub pid: u32,
+    pub program: std::path::PathBuf,
+}
+
+pub fn front_window() -> Option<Front> {
+    None
+}
+
+pub fn exists(_: Window) -> bool {
+    false
+}
+
+pub fn fills_screen(_: Window) -> bool {
+    false
+}
+
+pub fn better_window(_: Window, _: &HashSet<u32>) -> bool {
+    false
+}
+
+pub fn describe_pc() -> String {
+    String::new()
+}
+
 pub struct Recorder;
 
 impl Recorder {
@@ -34,6 +60,10 @@ pub struct Hotkey;
 impl Hotkey {
     pub fn register(_: &str) -> Option<Self> {
         None
+    }
+
+    pub fn shared(&self) -> bool {
+        false
     }
 
     pub fn pressed(&mut self) -> bool {

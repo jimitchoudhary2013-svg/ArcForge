@@ -1,18 +1,18 @@
-# Galideck
+# Radium
 
 A game launcher for Windows 11 and 10. Your games from Steam, Epic and nine other launchers in one place, and what's trending and free in the stores next to them. This is an early version.
 
-![Galideck's home screen: the last played game across the whole window, with other recent games beside it](docs/galideck.jpg)
+![Radium's library: covers of games from Steam, Epic and other launchers in one grid](docs/radium.jpg)
 
 *The games in this picture are made up.*
 
 ## Download
 
-1. Sign in to GitHub, then **[download Galideck 1.9.4](https://github.com/jimitchoudhary2013-svg/GaliDeck-By-Indium-Studio/actions/runs/52754199614/artifacts/18242004656)**.
-2. Right-click the downloaded file, choose **Extract All**, and open **Galideck_0.6.1_x64-setup.exe**.
+1. Sign in to GitHub, then **[download Radium 1.2.32.7](https://github.com/jimitchoudhary2013-svg/Radium/actions/runs/53128957779/artifacts/18396713774)**.
+2. Right-click the downloaded file, choose **Extract All**, and open **Radium_1.2.32.7_x64-setup.exe**.
 3. If Windows says it "protected your PC", click **More info**, then **Run anyway**. It appears because the app isn't signed yet.
 
-That's it. If you have ARCFORGE or GameDeck, this replaces it and keeps your games, playtime and sign-in.
+That's it. If you have Galideck, ARCFORGE or GameDeck, this replaces it and keeps your games, playtime and sign-in.
 
 ## What it does
 
@@ -20,15 +20,15 @@ That's it. If you have ARCFORGE or GameDeck, this replaces it and keeps your gam
 - **Shows what's out there.** Discover has Steam's top sellers, new games, sales, demos and genres, Epic's giveaways with their countdown, and what's free on GOG.
 - **Installs through the real stores.** For Steam games it asks Steam, then shows the progress Steam itself writes down. Epic and GOG open their own page. You need your own account and, for paid games, your own copy.
 - **Puts your games on your TV or phone.** If you have [Sunshine](https://github.com/LizardByte/Sunshine), open **Play on your TV** and turn on one switch. Your games then show up in [Moonlight](https://moonlight-stream.org) with their covers.
-- **Keeps your best moments.** Turn on **Clips**, and while a game runs Galideck keeps the last 15 to 120 seconds ready. Press Alt+F10 to save them as a video on your PC. Nothing is uploaded.
-- **Counts how long you really play**, even if you close Galideck in the middle of a game.
+- **Keeps your best moments.** Turn on **Clips**, and while a game from your library runs, Radium keeps the last 15 to 120 seconds ready. Press Alt+C to save them as a video on your PC. Nothing is uploaded.
+- **Counts how long you really play**, even if you close Radium in the middle of a game.
 - **Looks after the shelf.** Favourites, tags, search, and your own covers: drop a picture on a game. Dark and light.
 - **Has a place for your name.** Sign in with Google to choose a username and picture. It is optional, and everything else works without it.
 
-Galideck never signs in to your launchers, and your library stays on your PC. It asks the stores for their public lists and artwork. You can turn that off in Settings.
+Radium never signs in to your launchers, and your library stays on your PC. It asks the stores for their public lists and artwork. You can turn that off in Settings.
 
 ## For developers
 
 The source code, build steps and design notes are in [gamedeck-stage1](gamedeck-stage1/README.md).
 
-Galideck is not made or endorsed by any of the companies named here.
+Radium is not made or endorsed by any of the companies named here.

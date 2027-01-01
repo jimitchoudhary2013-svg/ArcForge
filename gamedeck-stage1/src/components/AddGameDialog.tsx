@@ -93,7 +93,7 @@ export function AddGameDialog({ onClose, onSubmit }: AddGameDialogProps) {
           </div>
         </Field>
 
-        <Field label="Title" hint="Leave blank and Galideck names it for you.">
+        <Field label="Title" hint="Leave blank and Radium names it for you.">
           <input
             value={title}
             onChange={(event) => setTitle(event.target.value)}

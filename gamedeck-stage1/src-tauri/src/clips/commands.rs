@@ -25,7 +25,7 @@ fn allow_playing(app: &AppHandle, clips: &[Clip]) {
     let scope = app.asset_protocol_scope();
     for clip in clips {
         if let Err(err) = scope.allow_file(&clip.path) {
-            eprintln!("a clip cannot be played here: {err}");
+            super::note(format!("a clip cannot be played here: {err}"));
         }
     }
 }
@@ -83,6 +83,30 @@ pub async fn clips_change_settings(
     Ok(overview(&app, &clips))
 }
 
+/// The button that does what the key does.
+#[tauri::command]
+pub async fn clip_save_now(clips: State<'_, Arc<Clips>>) -> AppResult<()> {
+    clips.asked.store(true, std::sync::atomic::Ordering::SeqCst);
+    Ok(())
+}
+
+/// What happened lately, for someone to read or send on when clips fail. It
+/// names games and encoders, and nothing leaves the PC by itself.
+#[tauri::command]
+pub async fn clips_report(app: AppHandle, clips: State<'_, Arc<Clips>>) -> AppResult<String> {
+    let (settings, status) = {
+        let live = lock(&clips.live);
+        (live.settings.clone(), live.status.clone())
+    };
+    let notes: Vec<String> = lock(&super::NOTES).iter().cloned().collect();
+    Ok(format!(
+        "Radium {} Clips report\n{}\n{settings:?}\nNow: {status:?}\n\n{}",
+        app.package_info().version.to_string().replace('+', "."),
+        platform::describe_pc(),
+        notes.join("\n")
+    ))
+}
+
 fn known(clips: &Clips, id: &str) -> AppResult<Clip> {
     lock(&clips.library)
         .get(id)
@@ -106,7 +130,7 @@ pub async fn clip_rename(
         let old = PathBuf::from(&clip.path);
         let folder = old.parent().map(Path::to_path_buf).unwrap_or_default();
         let new = super::library::free_path(&folder, &name);
-        // If the file is busy, the clip still gets its new name in Galideck.
+        // If the file is busy, the clip still gets its new name in Radium.
         let path = match std::fs::rename(&old, &new) {
             Ok(()) => new.to_string_lossy().into_owned(),
             Err(_) => clip.path.clone(),

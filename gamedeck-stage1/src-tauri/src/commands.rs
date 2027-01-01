@@ -189,7 +189,7 @@ pub async fn open_launcher(launcher_id: String) -> AppResult<()> {
 }
 
 fn known_store(id: &str) -> AppResult<Store> {
-    Store::from_id(id).ok_or_else(|| AppError::user("Galideck doesn't know that launcher."))
+    Store::from_id(id).ok_or_else(|| AppError::user("Radium doesn't know that launcher."))
 }
 
 #[tauri::command]
@@ -257,7 +257,7 @@ pub async fn this_pc() -> AppResult<shop::ThisPc> {
 #[tauri::command]
 pub async fn open_store_page(url: String) -> AppResult<()> {
     if !shop::is_store_page(&url) {
-        return Err(AppError::user("Galideck only opens the stores' own pages."));
+        return Err(AppError::user("Radium only opens the stores' own pages."));
     }
     blocking(move || launcher::open(&url, "")).await??;
     Ok(())
@@ -388,7 +388,7 @@ pub async fn steam_action(
         "store" => "store",
         "check" => "validate",
         "uninstall" => "uninstall",
-        _ => return Err(AppError::user("Galideck doesn't know that action.")),
+        _ => return Err(AppError::user("Radium doesn't know that action.")),
     };
     ask_steam(format!("steam://{verb}/{app_id}")).await
 }
@@ -602,7 +602,7 @@ pub async fn set_setting(state: State<'_, AppState>, key: String, value: String)
         library::DOWNLOAD_ART,
     ];
     if !PLAIN.contains(&key.as_str()) || !matches!(value.as_str(), "0" | "1") {
-        return Err(AppError::user("Galideck doesn't know that setting."));
+        return Err(AppError::user("Radium doesn't know that setting."));
     }
     if key == CLOSE_TO_TRAY {
         state.close_to_tray.store(value == "1", Ordering::SeqCst);
@@ -660,6 +660,38 @@ pub async fn remove_scan_folder(
         let _ = app.emit("library-changed", ());
     }
     queries::remove_scan_folder(&state.pool, folder_id).await?;
+    queries::list_scan_folders(&state.pool).await
+}
+
+#[tauri::command]
+pub async fn games_in_all_folders(state: State<'_, AppState>) -> AppResult<usize> {
+    Ok(imports::games_from_folders(&state.pool).await?.len())
+}
+
+/// Takes every game found in a folder out of the library, and stops searching
+/// the folders, or the next search would put them all back. No file is touched.
+#[tauri::command]
+pub async fn remove_all_folder_games(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+) -> AppResult<Vec<ScanFolder>> {
+    let games = imports::games_from_folders(&state.pool).await?;
+    {
+        let running = state.running.lock().await;
+        if games.iter().any(|id| running.contains_key(id)) {
+            return Err(AppError::user(
+                "Stop the game that is running from a folder first.",
+            ));
+        }
+    }
+    for folder in queries::list_scan_folders(&state.pool).await? {
+        queries::remove_scan_folder(&state.pool, folder.id).await?;
+    }
+    for id in games {
+        queries::delete_game(&state.pool, id).await?;
+    }
+    let _ = streaming::update_quietly(&state).await;
+    let _ = app.emit("library-changed", ());
     queries::list_scan_folders(&state.pool).await
 }
 
@@ -740,7 +772,7 @@ pub async fn launch_game(
     let session_id = match queries::start_session(&state.pool, game_id, &exe_path).await {
         Ok(id) => id,
         Err(err) => {
-            // Never leave a game running that Galideck is not following.
+            // Never leave a game running that Radium is not following.
             let _ = tokio::task::block_in_place(|| game.kill());
             return Err(err);
         }

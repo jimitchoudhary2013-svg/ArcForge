@@ -173,7 +173,7 @@ fn checked_exe_path(raw: &str) -> AppResult<String> {
     });
     if cfg!(windows) && !launchable {
         return Err(AppError::user(
-            "Galideck can start .exe, .bat and .cmd files. For a shortcut, right-click it, \
+            "Radium can start .exe, .bat and .cmd files. For a shortcut, right-click it, \
              choose \"Open file location\", and pick the .exe you find there.",
         ));
     }
@@ -428,7 +428,7 @@ pub async fn start_session(pool: &SqlitePool, game_id: i64, exe_path: &str) -> A
     Ok(session_id)
 }
 
-/// Records progress while a game runs. If Galideck or the PC dies mid-session,
+/// Records progress while a game runs. If Radium or the PC dies mid-session,
 /// everything up to the last save survives.
 pub async fn save_progress(pool: &SqlitePool, session_id: i64, played_s: i64) -> AppResult<()> {
     sqlx::query("UPDATE play_sessions SET duration_s = ?2 WHERE id = ?1 AND ended_at IS NULL")
@@ -484,7 +484,7 @@ pub async fn discard_session(pool: &SqlitePool, session_id: i64) -> AppResult<()
     Ok(())
 }
 
-/// Called at startup: a session with no end time means Galideck stopped without
+/// Called at startup: a session with no end time means Radium stopped without
 /// warning while a game was running. Keep the time that had been saved.
 pub async fn close_orphaned_sessions(pool: &SqlitePool) -> AppResult<u64> {
     let result = sqlx::query(

@@ -1,6 +1,6 @@
 //! Keeping the library up to date by itself.
 //!
-//! Runs in the background: shortly after Galideck opens, when its window is
+//! Runs in the background: shortly after Radium opens, when its window is
 //! used again after a while, and every so often while it sits in the
 //! notification area. Never while a game is being played.
 
@@ -265,7 +265,7 @@ impl Search<'_> {
             }
             if let Err(err) = std::fs::read_dir(&root) {
                 report.problems.push(format!(
-                    "Windows won't let Galideck look inside {}. Open the folder's properties and check its permissions. ({err})",
+                    "Windows won't let Radium look inside {}. Open the folder's properties and check its permissions. ({err})",
                     folder.path
                 ));
                 continue;

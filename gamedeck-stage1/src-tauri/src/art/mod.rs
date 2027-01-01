@@ -1,4 +1,4 @@
-//! Cover art. Whatever a picture comes from, Galideck keeps its own copy,
+//! Cover art. Whatever a picture comes from, Radium keeps its own copy,
 //! decoded and saved again at a sensible size, so the library stays fast and
 //! does not break when a launcher tidies up its cache.
 
@@ -33,7 +33,7 @@ pub fn set_home(app_data: &Path) -> std::io::Result<()> {
 fn home() -> Result<&'static Path, String> {
     HOME.get()
         .map(PathBuf::as_path)
-        .ok_or_else(|| "Galideck's own folder is not ready yet.".to_string())
+        .ok_or_else(|| "Radium's own folder is not ready yet.".to_string())
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -59,7 +59,7 @@ impl Kind {
     }
 }
 
-/// Saves a picture and returns the path of Galideck's copy.
+/// Saves a picture and returns the path of Radium's copy.
 pub fn save(kind: Kind, bytes: &[u8]) -> Result<PathBuf, String> {
     let folder = home()?.join(kind.folder());
     save_in(&folder, kind, bytes)
@@ -95,7 +95,7 @@ fn save_in(folder: &Path, kind: Kind, bytes: &[u8]) -> Result<PathBuf, String> {
 }
 
 fn decode(bytes: &[u8]) -> Result<DynamicImage, String> {
-    let unreadable = "That file is not a picture Galideck can read. Use a JPG, PNG or WebP.";
+    let unreadable = "That file is not a picture Radium can read. Use a JPG, PNG or WebP.";
     let mut reader = ImageReader::new(Cursor::new(bytes))
         .with_guessed_format()
         .map_err(|_| unreadable.to_string())?;
@@ -216,7 +216,7 @@ pub fn web_client() -> Option<reqwest::Client> {
     reqwest::Client::builder()
         .https_only(true)
         .timeout(Duration::from_secs(20))
-        .user_agent(concat!("Galideck/", env!("CARGO_PKG_VERSION")))
+        .user_agent(concat!("Radium/", env!("CARGO_PKG_VERSION")))
         .build()
         .ok()
 }

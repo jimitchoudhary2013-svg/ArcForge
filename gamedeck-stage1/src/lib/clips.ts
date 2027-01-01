@@ -24,6 +24,8 @@ export interface ClipSettings {
   hotkey: string;
   limitGb: number;
   folder: string;
+  /** Only handed back; Rust looks after it. */
+  revision: number;
 }
 
 export type ClipStatus =
@@ -62,6 +64,8 @@ export const clipsApi = {
     invoke<ClipsOverview>("clip_favourite", { id, favourite }),
   remove: (id: string) => invoke<ClipsOverview>("clip_delete", { id }),
   show: (id: string) => invoke<void>("clip_show", { id }),
+  saveNow: () => invoke<void>("clip_save_now"),
+  report: () => invoke<string>("clips_report"),
   openFolder: () => invoke<void>("clips_open_folder"),
 };
 

@@ -1,12 +1,32 @@
 //! Windows' own video and sound encoders (Media Foundation transforms). The
 //! hardware ones are the NVIDIA, AMD and Intel drivers' encoders.
 
+use crate::clips::buffer::SECOND;
+use crate::clips::note;
 use std::mem::ManuallyDrop;
 use windows::core::{Interface, GUID};
 use windows::Win32::Graphics::Direct3D11::ID3D11Texture2D;
 use windows::Win32::Media::MediaFoundation::*;
 use windows::Win32::System::Com::{CoCreateInstance, CoTaskMemFree, CLSCTX_INPROC_SERVER};
 use windows::Win32::System::Variant::VARIANT;
+
+/// Every H.264 encoder on this PC, for the report.
+pub fn names() -> Vec<String> {
+    [true, false]
+        .into_iter()
+        .flat_map(Encoder::candidates)
+        .map(|activate| Encoder::name_of(&activate))
+        .collect()
+}
+
+/// Whether a compressed picture stands on its own. Not every driver says so.
+fn stands_alone(data: &[u8]) -> bool {
+    data.windows(4)
+        .filter(|four| four[..3] == [0, 0, 1])
+        .map(|four| four[3] & 0x1f)
+        .find(|kind| matches!(kind, 1 | 5))
+        == Some(5)
+}
 
 /// One compressed picture or piece of sound.
 pub struct Packet {
@@ -32,6 +52,9 @@ pub struct Encoder {
     pub hardware: bool,
     /// Takes pictures straight from the graphics card.
     pub direct: bool,
+    codec: Option<ICodecAPI>,
+    /// When the last picture that stands on its own came out.
+    last_key: i64,
 }
 
 fn pair(high: u32, low: u32) -> u64 {
@@ -93,11 +116,27 @@ impl Encoder {
         let kinds: &[bool] = if software { &[false] } else { &[true, false] };
         for &hardware in kinds {
             for activate in Self::candidates(hardware) {
-                match Self::open_video(&activate, &shape, manager, hardware) {
-                    Ok(encoder) => return Ok(encoder),
-                    Err(err) => {
-                        problem = format!("The video encoder would not start: {err}");
-                        eprintln!("{} ({hardware}): {problem}", Self::name_of(&activate));
+                // In a PC with two graphics cards, an encoder can belong to the
+                // one that does not draw the game. It can still be handed
+                // pictures through memory.
+                let ways: &[bool] = if hardware && manager.is_some() {
+                    &[true, false]
+                } else {
+                    &[true]
+                };
+                for &with_card in ways {
+                    let manager = manager.filter(|_| with_card);
+                    match Self::open_video(&activate, &shape, manager, hardware) {
+                        Ok(encoder) => return Ok(encoder),
+                        Err(err) => {
+                            problem = format!("The video encoder would not start: {err}");
+                            note(format!(
+                                "{} (hardware: {hardware}, shared card: {with_card}): {err}",
+                                Self::name_of(&activate)
+                            ));
+                            // SAFETY: lets the next try start from nothing.
+                            let _ = unsafe { activate.ShutdownObject() };
+                        }
                     }
                 }
             }
@@ -185,7 +224,8 @@ impl Encoder {
             }
 
             // Settings only some encoders take; a refusal is not a failure.
-            if let Ok(codec) = transform.cast::<ICodecAPI>() {
+            let codec = transform.cast::<ICodecAPI>().ok();
+            if let Some(codec) = &codec {
                 let set = |key: &GUID, value: VARIANT| {
                     let _ = codec.SetValue(key, &value);
                 };
@@ -240,6 +280,8 @@ impl Encoder {
                 name: Self::name_of(activate),
                 hardware,
                 direct,
+                codec,
+                last_key: 0,
             })
         }
     }
@@ -277,6 +319,8 @@ impl Encoder {
                 name: "AAC".to_string(),
                 hardware: false,
                 direct: false,
+                codec: None,
+                last_key: 0,
             })
         }
     }
@@ -296,6 +340,16 @@ impl Encoder {
                 return Ok(());
             }
             self.wanted -= 1;
+        }
+        // Some drivers ignore how often a picture should stand on its own, and
+        // without those a clip has nowhere to start.
+        if self.last_key != 0 && time - self.last_key > 3 * SECOND / 2 {
+            if let Some(codec) = &self.codec {
+                // SAFETY: a plain value; a refusal changes nothing.
+                let _ = unsafe {
+                    codec.SetValue(&CODECAPI_AVEncVideoForceKeyFrame, &VARIANT::from(1u32))
+                };
+            }
         }
         let sample = sample(input, time, duration)?;
         // SAFETY: the sample is complete.
@@ -373,11 +427,13 @@ impl Encoder {
             let data = std::slice::from_raw_parts(from, length as usize).to_vec();
             whole.Unlock()?;
             if !data.is_empty() {
-                out.push(Packet {
-                    time: sample.GetSampleTime()?,
-                    data,
-                    key: sample.GetUINT32(&MFSampleExtension_CleanPoint).unwrap_or(0) == 1,
-                });
+                let time = sample.GetSampleTime()?;
+                let key = sample.GetUINT32(&MFSampleExtension_CleanPoint).unwrap_or(0) == 1
+                    || (self.hardware && stands_alone(&data));
+                if key {
+                    self.last_key = time;
+                }
+                out.push(Packet { time, data, key });
             }
             Ok(true)
         }
@@ -414,7 +470,7 @@ impl Drop for Encoder {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::clips::buffer::{Frame, Sound, SECOND};
+    use crate::clips::buffer::{Frame, Sound};
     use crate::clips::mp4;
     use crate::clips::win::Platform;
 

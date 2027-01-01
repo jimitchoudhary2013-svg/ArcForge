@@ -1,5 +1,5 @@
-; Galideck used to be called ARCFORGE, and GameDeck before that. The library
-; lives in a folder of its own that all of them share, so moving over means:
+; Radium used to be called Galideck, ARCFORGE and GameDeck. The library lives
+;  in a folder of its own that all of them share, so moving over means:
 ; close the old one, remove its program files, and keep "start with Windows" if
 ; it was on.
 
@@ -47,6 +47,7 @@ Var OldStartForAll
   StrCpy $OldStartForAll ""
   !insertmacro REMOVE_OLD "GameDeck" "gamedeck.exe"
   !insertmacro REMOVE_OLD "ARCFORGE" "ARCFORGE.exe"
+  !insertmacro REMOVE_OLD "Galideck" "Galideck.exe"
 !macroend
 
 !macro NSIS_HOOK_POSTINSTALL
@@ -54,11 +55,15 @@ Var OldStartForAll
     WriteRegStr HKCU "${RUN_KEY}" "${PRODUCTNAME}" '"$INSTDIR\${MAINBINARYNAME}.exe" --hidden'
     DeleteRegValue HKCU "${RUN_KEY}" "GameDeck"
     DeleteRegValue HKCU "${RUN_KEY}" "ARCFORGE"
+    DeleteRegValue HKCU "${RUN_KEY}" "Galideck"
   ${EndIf}
   ${If} $OldStartForAll != ""
     ; Does nothing without the rights for it.
     WriteRegStr HKLM "${RUN_KEY}" "${PRODUCTNAME}" '"$INSTDIR\${MAINBINARYNAME}.exe" --hidden'
     DeleteRegValue HKLM "${RUN_KEY}" "GameDeck"
     DeleteRegValue HKLM "${RUN_KEY}" "ARCFORGE"
+    DeleteRegValue HKLM "${RUN_KEY}" "Galideck"
   ${EndIf}
+  ; Windows' list of apps shows all four numbers, without the plus sign.
+  WriteRegStr HKCU "${UNINSTALL_KEY}\${PRODUCTNAME}" "DisplayVersion" "${VERSIONWITHBUILD}"
 !macroend

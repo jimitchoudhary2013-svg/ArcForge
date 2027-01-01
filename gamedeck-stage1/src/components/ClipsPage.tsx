@@ -15,6 +15,7 @@ export function ClipsPage({ onError }: { onError: (message: string) => void }) {
   const [game, setGame] = useState("");
   const [onlyFavourites, setOnlyFavourites] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
+  const [report, setReport] = useState<string | null>(null);
 
   const run = useCallback(
     async (ask: Promise<ClipsOverview>) => {
@@ -51,14 +52,18 @@ export function ClipsPage({ onError }: { onError: (message: string) => void }) {
     <div className="max-w-6xl">
       <h1 className="shout text-[clamp(2.8rem,7vw,6rem)] text-ink-1">Clips</h1>
       <p className="mt-3 max-w-prose text-[15px] leading-relaxed text-ink-2">
-        While you play, Galideck keeps the last few seconds ready. Press the key to keep them. Clips
+        While you play, Radium keeps the last few seconds ready. Press the key to keep them. Clips
         stay on this PC.
       </p>
 
       {!overview.supported ? (
         <p className="mt-7 text-sm text-warn">Clips need Windows.</p>
       ) : (
-        <Now overview={overview} onTurnOn={() => change({ on: true })} />
+        <Now
+          overview={overview}
+          onTurnOn={() => change({ on: true })}
+          onSave={() => void clipsApi.saveNow().catch((err) => onError(errorMessage(err)))}
+        />
       )}
 
       {clips.length > 0 ? (
@@ -121,7 +126,7 @@ export function ClipsPage({ onError }: { onError: (message: string) => void }) {
         </>
       ) : (
         <p className="mt-10 text-sm text-ink-2">
-          No clips yet. Start a game from Galideck with Clips on, then press {settings.hotkey}.
+          No clips yet. Play a game from your library with Clips on, then press {settings.hotkey}.
         </p>
       )}
 
@@ -144,7 +149,7 @@ export function ClipsPage({ onError }: { onError: (message: string) => void }) {
               <Choice label="Length" value={settings.seconds} onChange={(seconds) => change({ seconds: Number(seconds) })}
                 options={[[15, "15 seconds"], [30, "30 seconds"], [60, "1 minute"], [120, "2 minutes"]]} />
               <Choice label="Key that saves a clip" value={settings.hotkey} onChange={(hotkey) => change({ hotkey })}
-                options={["Alt+F10", "Alt+F9", "Alt+F8", "Ctrl+Shift+S", "F8"].map((key) => [key, key])} />
+                options={["Alt+C", "Alt+F10", "Alt+F9", "Alt+F8", "Ctrl+Shift+S", "F8"].map((key) => [key, key])} />
               <Choice label="Quality" value={settings.height} onChange={(height) => change({ height: Number(height) })}
                 options={[[720, "720p"], [1080, "1080p"], [1440, "1440p"], [0, "Same as the game"]]} />
               <Choice label="Frames a second" value={settings.fps} onChange={(fps) => change({ fps: Number(fps) })}
@@ -176,6 +181,24 @@ export function ClipsPage({ onError }: { onError: (message: string) => void }) {
         </div>
       )}
 
+      {overview.supported && (
+        <div className="mt-4 max-w-2xl">
+          <Section
+            title="Clips not working?"
+            intro="This shows what the recorder did since Radium opened. It stays on this PC unless you send it to someone."
+          >
+            <button type="button" className={ghostButton}
+              onClick={() =>
+                void clipsApi.report().then(setReport).catch((err) => onError(errorMessage(err)))
+              }>
+              Show the report
+            </button>
+          </Section>
+        </div>
+      )}
+
+      {report !== null && <Report text={report} onClose={() => setReport(null)} />}
+
       {opened && (
         <Player key={opened.id} clip={opened} onClose={() => setOpenId(null)} onRun={run} onError={onError} />
       )}
@@ -184,7 +207,15 @@ export function ClipsPage({ onError }: { onError: (message: string) => void }) {
 }
 
 /** What the recorder is doing at this moment. */
-function Now({ overview, onTurnOn }: { overview: ClipsOverview; onTurnOn: () => void }) {
+function Now({
+  overview,
+  onTurnOn,
+  onSave,
+}: {
+  overview: ClipsOverview;
+  onTurnOn: () => void;
+  onSave: () => void;
+}) {
   const { status, settings, hotkeyTaken } = overview;
   if (status.state === "off") {
     return (
@@ -197,14 +228,14 @@ function Now({ overview, onTurnOn }: { overview: ClipsOverview; onTurnOn: () => 
     status.state === "problem"
       ? status.message
       : hotkeyTaken
-        ? `Another program is already using ${settings.hotkey}. Pick a different key below.`
+        ? `Another program uses ${settings.hotkey} too, so both will react to it. To avoid that, pick a different key below.`
         : status.state === "recording"
           ? status.soundProblem
           : null;
   return (
     <div className="mt-6" role="status">
       {status.state === "waiting" && (
-        <p className="text-sm text-ink-1">Clips are on. Start a game from Galideck and it begins.</p>
+        <p className="text-sm text-ink-1">Clips are on. Play any game from your library and it begins.</p>
       )}
       {status.state === "starting" && (
         <p className="text-sm text-ink-1">Getting ready to record {status.game}…</p>
@@ -220,6 +251,9 @@ function Now({ overview, onTurnOn }: { overview: ClipsOverview; onTurnOn: () => 
             {status.width} × {status.height} at {status.fps} fps, {status.sound ? "with sound" : "no sound"},{" "}
             {status.hardware ? "encoded by your graphics card" : "encoded by your processor, which may slow the game"}
           </p>
+          <button type="button" onClick={onSave} className={`${primaryButton} mt-4`}>
+            Save a clip now
+          </button>
         </>
       )}
       {problem && (
@@ -229,6 +263,33 @@ function Now({ overview, onTurnOn }: { overview: ClipsOverview; onTurnOn: () => 
         </p>
       )}
     </div>
+  );
+}
+
+function Report({ text, onClose }: { text: string; onClose: () => void }) {
+  const [copied, setCopied] = useState(false);
+  return createPortal(
+    <Dialog
+      title="Clips report"
+      onClose={onClose}
+      wide
+      footer={
+        <button type="button" className={primaryButton}
+          onClick={() => void navigator.clipboard.writeText(text).then(() => setCopied(true), () => setCopied(false))}>
+          {copied ? "Copied" : "Copy"}
+        </button>
+      }
+    >
+      <textarea
+        readOnly
+        aria-label="Report"
+        value={text}
+        rows={16}
+        onFocus={(event) => event.currentTarget.select()}
+        className={`${inputClass} resize-none font-mono text-xs leading-relaxed`}
+      />
+    </Dialog>,
+    document.body,
   );
 }
 

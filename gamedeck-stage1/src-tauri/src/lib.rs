@@ -26,12 +26,12 @@ use std::sync::atomic::Ordering;
 use tauri::{Emitter, Manager, RunEvent, WindowEvent};
 use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 
-/// Passed when Windows starts Galideck at sign-in, so it stays out of the way.
+/// Passed when Windows starts Radium at sign-in, so it stays out of the way.
 const HIDDEN: &str = "--hidden";
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    // As administrator, Galideck does one small thing for Sunshine and closes.
+    // As administrator, Radium does one small thing for Sunshine and closes.
     let args: Vec<String> = std::env::args().skip(1).collect();
     if let Some(code) = sunshine::file::run_as_helper(&args) {
         std::process::exit(code);
@@ -66,11 +66,11 @@ pub fn run() {
                 Err(err) => {
                     app.dialog()
                         .message(format!(
-                            "Galideck could not open its library at\n{}\n\n{err}\n\nIf the file is \
+                            "Radium could not open its library at\n{}\n\n{err}\n\nIf the file is \
                              damaged, move it aside and restart to begin a fresh library.",
                             db_path.display()
                         ))
-                        .title("Galideck cannot start")
+                        .title("Radium cannot start")
                         .kind(MessageDialogKind::Error)
                         .blocking_show();
                     return Err(Box::new(err));
@@ -142,6 +142,8 @@ pub fn run() {
             commands::add_scan_folder,
             commands::remove_scan_folder,
             commands::games_in_scan_folder,
+            commands::games_in_all_folders,
+            commands::remove_all_folder_games,
             commands::running_games,
             commands::launch_game,
             commands::force_quit,
@@ -192,6 +194,8 @@ pub fn run() {
             commands::use_google_picture,
             commands::remove_profile_picture,
             clips::commands::clips_overview,
+            clips::commands::clip_save_now,
+            clips::commands::clips_report,
             clips::commands::clips_change_settings,
             clips::commands::clip_rename,
             clips::commands::clip_favourite,
@@ -200,7 +204,7 @@ pub fn run() {
             clips::commands::clips_open_folder,
         ])
         .build(tauri::generate_context!())
-        .expect("Galideck failed to start")
+        .expect("Radium failed to start")
         .run(|app, event| {
             if let RunEvent::Exit = event {
                 if let Some(state) = app.try_state::<AppState>() {

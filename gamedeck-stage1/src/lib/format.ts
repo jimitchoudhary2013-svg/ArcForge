@@ -44,7 +44,7 @@ export function formatPlayed(
 ): string | null {
   if (lastPlayedAt === null) return null;
   const when = formatLastPlayed(lastPlayedAt, now);
-  // Played before Galideck was there to count.
+  // Played before Radium was there to count.
   if (playtimeS === 0) return `Played ${when.replace(/^(Today|Yesterday|Last)/, (word) => word.toLowerCase())}`;
   return `${formatPlaytime(playtimeS)}, ${when.replace(/^(Today|Yesterday|Last)/, (word) => word.toLowerCase())}`;
 }

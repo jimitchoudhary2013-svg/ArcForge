@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { listen } from "@tauri-apps/api/event";
 import { getVersion } from "@tauri-apps/api/app";
 import { open } from "@tauri-apps/plugin-dialog";
 import { api } from "../lib/api";
@@ -42,6 +43,8 @@ export function SettingsPage({
   const [withWindows, setWithWindows] = useState(false);
   const [folders, setFolders] = useState<ScanFolder[]>([]);
   const [suggested, setSuggested] = useState<string[]>([]);
+  const [found, setFound] = useState(0);
+  const [clearing, setClearing] = useState(false);
   const [leaving, setLeaving] = useState<{ folder: ScanFolder; games: number } | null>(null);
   const [removed, setRemoved] = useState(0);
   const [version, setVersion] = useState("");
@@ -74,6 +77,20 @@ export function SettingsPage({
       setVersion(await getVersion());
     });
   }, [attempt]);
+
+  useEffect(() => {
+    const count = () => void attempt(async () => setFound(await api.gamesInAllFolders()));
+    count();
+    const listening = listen("library-changed", count);
+    return () => void listening.then((stop) => stop());
+  }, [attempt, folders]);
+
+  const removeAll = () =>
+    attempt(async () => {
+      setClearing(false);
+      setFolders(await api.removeAllFolderGames());
+      setSuggested(await api.suggestedFolders());
+    });
 
   const flip = (key: SwitchName) => (on: boolean) =>
     void attempt(async () => {
@@ -121,7 +138,7 @@ export function SettingsPage({
       <div className="mt-6">
         <Section
           title="Launchers"
-          intro="Games you install through these appear in your library by themselves. Galideck only reads the lists they keep on this PC. It never signs in to them."
+          intro="Games you install through these appear in your library by themselves. Radium only reads the lists they keep on this PC. It never signs in to them."
         >
           {problems.length > 0 && (
             <ul className="mb-4 space-y-2">
@@ -154,7 +171,7 @@ export function SettingsPage({
           {missing.length > 0 && (
             <p className="mt-3 max-w-prose text-xs leading-relaxed text-ink-2">
               {installed.length === 0 ? "None were found on this PC. " : "Not found on this PC: "}
-              {installed.length === 0 && "Galideck knows "}
+              {installed.length === 0 && "Radium knows "}
               {list(missing.map((launcher) => launcher.name))}.
             </p>
           )}
@@ -200,7 +217,41 @@ export function SettingsPage({
               </button>
             ))}
           </div>
+          {found > 0 && (
+            <button
+              type="button"
+              onClick={() => setClearing(true)}
+              className={`${dangerButton} mt-3`}
+            >
+              {found === 1
+                ? "Remove the game found in folders"
+                : `Remove all ${found} games found in folders`}
+            </button>
+          )}
         </Section>
+
+        {clearing && (
+          <Dialog
+            title="Remove games found in folders"
+            onClose={() => setClearing(false)}
+            footer={
+              <>
+                <button type="button" className={ghostButton} onClick={() => setClearing(false)}>
+                  Cancel
+                </button>
+                <button type="button" className={dangerButton} onClick={() => void removeAll()}>
+                  {found === 1 ? "Yes, remove it" : `Yes, remove all ${found}`}
+                </button>
+              </>
+            }
+          >
+            <p className="text-sm leading-relaxed text-ink-1">
+              They leave Radium, along with their playtime, and the folders come off the list so
+              they aren&apos;t added again. No files on your PC are deleted. Games from launchers and
+              ones you added by hand stay.
+            </p>
+          </Dialog>
+        )}
 
         {leaving && (
           <Dialog
@@ -227,7 +278,7 @@ export function SettingsPage({
             }
           >
             <p className="text-sm leading-relaxed text-ink-1">
-              Removing the games only takes them out of Galideck, along with their playtime. No files
+              Removing the games only takes them out of Radium, along with their playtime. No files
               on your PC are deleted.
             </p>
           </Dialog>
@@ -236,13 +287,13 @@ export function SettingsPage({
         <Section title="Library">
           <Switch
             label="Look for new games automatically"
-            hint="When Galideck opens, when you come back to it, and now and then in the background. Never while you're playing."
+            hint="When Radium opens, when you come back to it, and now and then in the background. Never while you're playing."
             checked={switches.find_games_automatically}
             onChange={flip("find_games_automatically")}
           />
           <Switch
             label="Download missing covers"
-            hint="Galideck uses the artwork your launchers already have on this PC. For what's missing, it asks Steam's and Epic's own picture servers, which then see which game it's for."
+            hint="Radium uses the artwork your launchers already have on this PC. For what's missing, it asks Steam's and Epic's own picture servers, which then see which game it's for."
             checked={switches.download_covers}
             onChange={flip("download_covers")}
           />
@@ -272,7 +323,7 @@ export function SettingsPage({
         <Section title="Discover">
           <Switch
             label="Show what the stores have"
-            hint="Galideck asks Steam, Epic and GOG for their public lists, artwork and prices. They see your internet address, like any website does, but not who you are or what's in your library, except that a Steam game's page here asks Steam about that game."
+            hint="Radium asks Steam, Epic and GOG for their public lists, artwork and prices. They see your internet address, like any website does, but not who you are or what's in your library, except that a Steam game's page here asks Steam about that game."
             checked={switches.discover_online}
             onChange={flip("discover_online")}
           />
@@ -281,7 +332,7 @@ export function SettingsPage({
         <Section title="Window">
           <Switch
             label="Start with Windows"
-            hint="Galideck waits quietly in the notification area until you open it."
+            hint="Radium waits quietly in the notification area until you open it."
             checked={withWindows}
             onChange={(on) =>
               void attempt(async () => setWithWindows(await api.startWithWindows(on)))
@@ -331,7 +382,7 @@ export function SettingsPage({
         </Section>
 
         <p className="border-t border-line pt-5 text-xs text-ink-3">
-          Galideck {version}. Your library stays on this PC.
+          Radium {version.replace("+", ".")}. Your library stays on this PC.
         </p>
       </div>
     </div>
