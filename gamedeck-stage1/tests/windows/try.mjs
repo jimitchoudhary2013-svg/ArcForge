@@ -705,14 +705,22 @@ await step("What a call needs", async () => {
   await sleep(4000);
   desktop("18-microphone-question");
   check("it waits for an answer first", (await app.run("String(window.asked)")) === "undefined");
-  // Presses Allow, the way somebody would.
-  const pressed = powershell(`Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
-    $named = New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::NameProperty), 'Allow'
-    foreach ($window in [System.Windows.Automation.AutomationElement]::RootElement.FindAll('Children', [System.Windows.Automation.Condition]::TrueCondition)) {
-      $button = $window.FindFirst('Descendants', $named)
-      if ($button) { $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); 'pressed'; break }
-    }`);
-  console.log(`       Allow: ${pressed || "not found"}`);
+  // Presses Allow with the mouse: the question always sits in the same corner,
+  // and can't be reached any other way.
+  powershell(`Add-Type -Namespace Test -Name Mouse -MemberDefinition '
+      [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+      [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string kind, string title);
+      [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr window, int[] place);
+      [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+      [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint x, uint y, uint data, UIntPtr extra);'
+    [Test.Mouse]::SetProcessDPIAware() | Out-Null
+    $place = New-Object int[] 4
+    [Test.Mouse]::GetWindowRect([Test.Mouse]::FindWindow([NullString]::Value, 'Radium'), $place) | Out-Null
+    [Test.Mouse]::SetCursorPos($place[0] + 276, $place[1] + 180) | Out-Null
+    Start-Sleep -Milliseconds 400
+    [Test.Mouse]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); [Test.Mouse]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)`);
+  await sleep(1500);
+  desktop("19-microphone-answered");
   await until("the microphone", async () => (await app.run("String(window.asked)")) !== "undefined", 15);
   check("pressing Allow lets it in", (await app.run("window.asked")) === "yes", await app.run("window.asked"));
   const heard = await app.run(`(async () => {

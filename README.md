@@ -8,8 +8,8 @@ A game launcher for Windows 11 and 10. Your games from Steam, Epic and nine othe
 
 ## Download
 
-1. Sign in to GitHub, then **[download Radium 1.2.32.7](https://github.com/jimitchoudhary2013-svg/GaliDeck-By-Indium-Studio/actions/runs/53128957779/artifacts/18396713774)**.
-2. Right-click the downloaded file, choose **Extract All**, and open **Radium_1.2.32.7_x64-setup.exe**.
+1. Sign in to GitHub, then **[download Radium 1.2.33.0](https://github.com/jimitchoudhary2013-svg/GaliDeck-By-Indium-Studio/actions/runs/53136310011/artifacts/18401170212)**.
+2. Right-click the downloaded file, choose **Extract All**, and open **Radium_1.2.33.0_x64-setup.exe**.
 3. If Windows says it "protected your PC", click **More info**, then **Run anyway**. It appears because the app isn't signed yet.
 
 That's it. If you have Galideck, ARCFORGE or GameDeck, this replaces it and keeps your games, playtime and sign-in.
